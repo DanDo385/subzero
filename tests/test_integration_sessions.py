@@ -114,6 +114,48 @@ async def test_checkpoint_with_an_unknown_session_id_is_refused(services) -> Non
         )
 
 
+async def test_session_tools_work_over_mcp(mcp_client) -> None:
+    """End to end through real MCP: wiring, auth, and JSON-safe results."""
+    opened = await mcp_client.call_tool(
+        "session_open",
+        {"provider": "muse", "client_session_id": "mcp-1", "title": "MCP session"},
+    )
+    assert not opened.is_error, opened.content
+    session_id = opened.structured_content["session_id"]
+
+    updated = await mcp_client.call_tool(
+        "session_update",
+        {
+            "session_id": session_id,
+            "messages": [{"role": "user", "content": "hello", "message_id": "m1"}],
+        },
+    )
+    assert updated.structured_content["inserted"] == 1
+
+    listed = await mcp_client.call_tool("session_list", {})
+    result = listed.structured_content.get("result", listed.structured_content)
+    mine = [s for s in result if s["id"] == session_id]
+    assert len(mine) == 1 and mine[0]["message_count"] == 1
+    # Datetimes crossed the wire as JSON; the tool did not leak internals.
+    assert mine[0]["last_message_at"]
+
+    closed = await mcp_client.call_tool("session_close", {"session_id": session_id})
+    assert closed.structured_content["closed"] is True
+
+
+async def test_list_filters_by_project(services) -> None:
+    await services.sessions.open_session(provider="claude", client_session_id="p1")
+    second, _ = await services.sessions.open_session(provider="claude", client_session_id="p2")
+    project_id, _ = await services.projects.create(name="Filholm")
+    await services.db.execute(
+        "UPDATE conversations SET project_id = $1 WHERE id = $2", project_id, second
+    )
+    void = await services.sessions.list_sessions(project="nope")
+    assert void == []
+    rows = await services.sessions.list_sessions(project="filholm")
+    assert [r["id"] for r in rows] == [second]
+
+
 async def test_close_is_idempotent_and_validates(services) -> None:
     session_id, _ = await services.sessions.open_session(provider="gemini", client_session_id="c")
     assert await services.sessions.close_session(session_id, reason="done") is True
