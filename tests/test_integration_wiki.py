@@ -1,4 +1,7 @@
-"""The wiki graph: links, Maps of Content, rendering and vault round trips."""
+"""The wiki graph: links, Maps of Content, rendering and vault round trips.
+
+Title-mention links without Jev: tests/e2e/test_wiki.py.
+"""
 
 from __future__ import annotations
 
