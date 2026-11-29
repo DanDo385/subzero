@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>__LABEL__</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-c</string>
+    <string>__COMMAND__</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__REPO__</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <!-- One pass per StartInterval, not KeepAlive: a pass that exits cleanly
+       (including a quiet-period exit) is the normal case, and launchd only
+       restarts on the next tick or when a pass crashes. ThrottleInterval
+       keeps a crash-loop from spinning. -->
+  <key>StartInterval</key>
+  <integer>__INTERVAL__</integer>
+  <key>KeepAlive</key>
+  <false/>
+  <key>ThrottleInterval</key>
+  <integer>60</integer>
+  <key>StandardOutPath</key>
+  <string>__LOGS__/maintenance.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>__LOGS__/maintenance.err.log</string>
+</dict>
+</plist>

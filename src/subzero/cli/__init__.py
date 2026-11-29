@@ -18,6 +18,7 @@ from subzero.cli import (  # noqa: F401
     data,
     gemini_sync,
     history,
+    maintenance,
     memory_lab,
     ops,
     wiki,

@@ -1,0 +1,10 @@
+[Unit]
+Description=Subzero maintenance timer (every 15 minutes; Persistent catches up after sleep)
+Requires=maintenance.service
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+
+[Install]
+WantedBy=timers.target

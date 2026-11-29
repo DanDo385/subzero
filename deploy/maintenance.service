@@ -1,0 +1,14 @@
+[Unit]
+Description=Subzero maintenance pass (history sync, reconcile, coverage)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# One pass per timer tick. The device token in ~/.config/subzero/client.json is
+# the credential for the registrations; SUBZERO_DATABASE_URL (environment file or
+# `op run`) is what the run-log and coverage queries use.
+ExecStart=%h/.local/bin/uv run subzero maintain
+WorkingDirectory=%h/subzero
+Environment="PATH=%h/.cargo/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin"
+EnvironmentFile=-%h/subzero/.env.local

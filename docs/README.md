@@ -20,6 +20,7 @@
 15. [Agents, messages and the board](guides/15-agents-messages-and-the-board.md) *(optional)*
 16. [How to use it](guides/16-using-subzero.md)
 17. [Memory lab](guides/17-memory-lab.md) *(optional)*
+18. [Keep it current without a model](guides/18-maintenance.md) *(optional)*
 
 ## When you need help
 
