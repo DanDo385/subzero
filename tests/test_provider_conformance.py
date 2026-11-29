@@ -65,7 +65,7 @@ def _server() -> FastMCP:
         vault_paths=stub,
     )
     tools_notes.register(mcp, audit=stub, notes=stub, settings=stub, sync_queue=stub)
-    tools_sessions.register(mcp, audit=stub, sessions=stub)
+    tools_sessions.register(mcp, audit=stub, sessions=stub, registration=stub)
     tools_projects.register(mcp, audit=stub, projects=stub)
     tools_artifacts.register(
         mcp,

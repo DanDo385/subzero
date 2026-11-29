@@ -159,13 +159,22 @@ def register(
         # is where a session row becomes reliable instead of model-dependent.
         # Read-only otherwise: a client without sessions:write is told it
         # recorded nothing rather than being counted as covered.
+        # Register only when it is actionable. A caller that named its provider
+        # gets an outcome either way (it asked). One that did not is registered
+        # from the token's own app, but a refusal is NOT echoed: an implicit
+        # caller that cannot be attributed has nothing to act on, and a verbose
+        # reason on every bootstrap would eat the smallest token budgets. The
+        # session block is small, so it stays inside the budget the package was
+        # trimmed to.
         principal = current_principal()
         if registration is not None and principal.has(scopes.SESSIONS_WRITE):
-            payload["session"] = await registration.register_from_call(
+            result = await registration.register_from_call(
                 principal=principal,
                 provider=provider,
                 client_session_id=client_session_id,
             )
+            if result.get("registered") or provider:
+                payload["session"] = result
         elif provider:
             payload["session"] = {
                 "registered": False,

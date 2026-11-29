@@ -394,6 +394,9 @@ class PackageBuilder:
             package.truncated = True
             size = _wire_tokens(package)
         package.estimated_tokens = size
+        # Package metadata, stamped after the trim: like the standing context it
+        # ships on top of token_budget rather than competing with retrieval items
+        # for room.
         package.generated_at = utcnow()
         return package
 
