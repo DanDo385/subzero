@@ -292,6 +292,14 @@ def build_ingest_routes(
                 model=model,
                 imported=True,
                 started_at=parse_timestamp(body.get("created_at")),
+                # The capture route is a registration too: which browser, which
+                # app, and that it arrived through ingest rather than a model
+                # choosing to call a tool (migration 0027).
+                device_id=str(device.get("device_id") or ""),
+                machine=str(device.get("device_name") or "") or None,
+                harness=str(body.get("harness") or "") or None,
+                source="ingest",
+                registered_by=str(device.get("device_id") or ""),
                 conn=conn,
             )
             inserted = await sessions.add_messages(

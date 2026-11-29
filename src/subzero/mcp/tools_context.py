@@ -23,6 +23,7 @@ from subzero.mcp.compact import dump
 from subzero.mcp.render import bootstrap_text
 from subzero.mcp.result import ToolResult, object_output_schema
 from subzero.retrieval.service import RetrievalService
+from subzero.sessions.registration import SessionRegistration
 
 #: Apps whose surfaces charge more per turn (or truncate sooner): they get
 #: the compact package by default. Unknown callers get the full default;
@@ -43,7 +44,13 @@ def _default_budget() -> int:
     return budget_for_provider(current_principal().provider)
 
 
-def register(mcp: FastMCP, *, retrieval: RetrievalService, settings: Settings) -> None:
+def register(
+    mcp: FastMCP,
+    *,
+    retrieval: RetrievalService,
+    settings: Settings,
+    registration: SessionRegistration | None = None,
+) -> None:
     @mcp.tool(
         name="context_bootstrap",
         tags={"context", "read"},
@@ -97,6 +104,27 @@ def register(mcp: FastMCP, *, retrieval: RetrievalService, settings: Settings) -
                 )
             ),
         ] = None,
+        provider: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Which app you are: chatgpt, claude, gemini, grok, muse, codex, or a "
+                    "harness id (claude-code, codex-cli, omp, pi, opencode, cursor, grok, "
+                    "agy, firstmate). This first call also registers this chat as a session, "
+                    "so name the app you are calling from. Omit it and the server uses the "
+                    "app your connector was recognised as, and says so in `session`."
+                )
+            ),
+        ] = None,
+        client_session_id: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "The UUID you generated for this chat, if you already opened one. "
+                    "Passing it registers the same session context_bootstrap would create."
+                )
+            ),
+        ] = None,
     ) -> ToolResult:
         """Call once at the start of every chat: the owner's standing context plus memory.
 
@@ -126,6 +154,23 @@ def register(mcp: FastMCP, *, retrieval: RetrievalService, settings: Settings) -
             home=home,
         )
         payload = dump(package)
+        # Registration at creation: bootstrap is the call the instructions
+        # require in every chat (session_open is called almost never), so this
+        # is where a session row becomes reliable instead of model-dependent.
+        # Read-only otherwise: a client without sessions:write is told it
+        # recorded nothing rather than being counted as covered.
+        principal = current_principal()
+        if registration is not None and principal.has(scopes.SESSIONS_WRITE):
+            payload["session"] = await registration.register_from_call(
+                principal=principal,
+                provider=provider,
+                client_session_id=client_session_id,
+            )
+        elif provider:
+            payload["session"] = {
+                "registered": False,
+                "reason": f"this client lacks the {scopes.SESSIONS_WRITE} scope.",
+            }
         return ToolResult(content=bootstrap_text(payload), structured_content=payload)
 
     @mcp.tool(

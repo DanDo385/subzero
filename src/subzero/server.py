@@ -63,6 +63,7 @@ from subzero.mcp import register_all
 from subzero.mcp.errors import ReadableErrorsMiddleware
 from subzero.request_context import close_record, open_record
 from subzero.services import Services, build_services
+from subzero.sessions.register_api import build_registration_routes
 from subzero.storage import build_object_store
 from subzero.storage.local import LocalObjectStore
 
@@ -667,6 +668,7 @@ def _build_routes(
             classification=services.classification,
         ),
         *build_agent_routes(db=services.db, agents=services.agents, retrieval=services.retrieval),
+        *build_registration_routes(services.db, services.registration),
         *build_bridge_routes(settings, bridge=services.bridge, db=services.db),
         # The MCP app owns its own path plus the /.well-known OAuth metadata.
         Mount("/", app=mcp_app),

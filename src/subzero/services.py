@@ -36,6 +36,7 @@ from subzero.obsidian.queue import SyncQueue
 from subzero.projects.service import ProjectService
 from subzero.retrieval.service import RetrievalService
 from subzero.review.service import ReviewService
+from subzero.sessions.registration import SessionRegistration
 from subzero.sessions.service import SessionService
 from subzero.status import StatusService
 from subzero.storage import build_object_store
@@ -63,6 +64,7 @@ class Services:
     retrieval: RetrievalService
     review: ReviewService
     sessions: SessionService
+    registration: SessionRegistration
     sync_queue: SyncQueue
     vault_paths: VaultPaths
     oauth_kv: PostgresKeyValue
@@ -122,6 +124,9 @@ def build_services(
     )
     bridge = BridgeService(db)
     status = StatusService(db)
+    # One rule for "this session exists": the MCP tools, the hook endpoint and
+    # the history watcher all register through here (sessions/registration.py).
+    registration = SessionRegistration(db, sessions)
     filing = ArtifactFiling(
         artifacts=artifacts,
         classification=classification,
@@ -173,6 +178,7 @@ def build_services(
         retrieval=retrieval,
         review=review,
         sessions=sessions,
+        registration=registration,
         sync_queue=sync_queue,
         vault_paths=vault_paths,
         oauth_kv=PostgresKeyValue(db),

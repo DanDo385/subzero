@@ -274,6 +274,11 @@ class ImportRunner:
                 model=conversation.model,
                 imported=True,
                 started_at=conversation.created_at,
+                # An import describes history; it is not a live chat, so it
+                # registers with its own source and never revives an ended row.
+                source="import",
+                harness=conversation.provider if conversation.provider not in (
+                    "chatgpt", "claude", "gemini", "grok", "muse", "codex", "system") else None,
                 conn=conn,
             )
             inserted = await self._sessions.add_messages(

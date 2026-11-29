@@ -82,6 +82,7 @@ def build_status_route(settings: Settings, *, services: Any, auth: Any = None) -
             depths = await status_service.queue_depths()
             heartbeat = await status_service.worker_heartbeat()
             counts = await status_service.inventory_counts()
+            coverage = await status_service.registration_coverage()
         except Exception:
             logger.exception("status query failed")
             return JSONResponse({"error": "unavailable"}, status_code=503)
@@ -108,6 +109,7 @@ def build_status_route(settings: Settings, *, services: Any, auth: Any = None) -
                 },
                 "worker": heartbeat,
                 "counts": counts,
+                "coverage": coverage,
             }
         )
 

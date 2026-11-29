@@ -92,8 +92,41 @@ def _message_rows(messages: list[dict[str, Any]]) -> list[tuple[Any, ...]]:
 LIVE_ID_PREFIX = "live:"
 
 _VALID_ROLES = frozenset({"user", "assistant", "system", "tool"})
-
 _SESSION_ID_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
+
+#: Length of the deterministic attach window, in minutes.
+ATTACH_MINUTES = 30
+#: Marks a conversation id the server derived, not one the platform showed.
+ATTACH_PREFIX = "auto:"
+
+
+def attach_id(provider: str, subject: str | None, *, minutes: int = ATTACH_MINUTES) -> str:
+    """The conversation id for a caller that named no session.
+
+    Content of (provider, verified subject, time bucket), so repeated calls in
+    one window resolve to one row through the existing unique index - no
+    read-before-write race, no lock. A chat that crosses a bucket boundary
+    yields two rows, which is the honest outcome: in stateless MCP nothing
+    tells the server where one chat ends, and stretching the window would
+    merge unrelated chats the way the old day-granular synthetic id did.
+
+    Without a subject there is nothing to key on, so the caller falls back to
+    the legacy synthetic id rather than inventing a shared bucket.
+    """
+    bucket = int(utcnow().timestamp()) // (60 * max(1, minutes))
+    digest = sha256_text(f"{provider}|{subject or 'anonymous'}|{bucket}")[:24]
+    return f"{ATTACH_PREFIX}{digest}"
+
+
+def _clean_identity(value: str | None) -> str | None:
+    """Trim the caller's identity for storage; it is an email or a sub, not prose."""
+    text = (value or "").strip()
+    return text[:200] or None
+
+
+def _drop_empty(values: dict[str, Any]) -> dict[str, Any]:
+    """Keys with no value are not recorded: an empty registration is `{}`."""
+    return {k: v for k, v in values.items() if v not in (None, "")}
 
 
 class ConversationStore:
@@ -209,24 +242,65 @@ class ConversationStore:
         project_id: UUID | None = None,
         imported: bool = False,
         started_at: Any = None,
+        harness: str | None = None,
+        machine: str | None = None,
+        device_id: str | None = None,
+        mode: str | None = None,
+        parent_conversation_id: UUID | None = None,
+        source: str | None = None,
+        registration: dict[str, Any] | None = None,
+        registered_by: str | None = None,
+        revive: bool = False,
         conn: asyncpg.Connection | None = None,
     ) -> tuple[UUID, bool]:
+        """Create the conversation for one chat, or update the row that exists.
+
+        Identity fields (`harness`, `machine`, `device_id`, `mode`, `source`,
+        and the registration dict merged into metadata) are filled in only
+        where the row has none: the first registration states where the session
+        came from, and a later write from another app must not launder that
+        origin. `source` keeps the first non-`mcp` value, since every column
+        default is `mcp` and a real registration is more specific.
+
+        `revive` clears `ended_at`: a harness re-registering a session it
+        opened before (resume, --continue) is live again, so it must not stay
+        hidden from `session_list`. Imports never revive: they describe
+        history, not a live chat.
+        """
         executor = conn or self._db
         external_id = provider_conversation_id or (
-            f"synthetic:{sha256_text(f'{provider}:{title or ""}:{utcnow():%Y-%m-%d}')[:32]}"
+            attach_id(provider, registered_by)
+            if registered_by
+            else f"synthetic:{sha256_text(f'{provider}:{title or ""}:{utcnow():%Y-%m-%d}')[:32]}"
         )
         row = await executor.fetchrow(
             """
             INSERT INTO conversations (
                 provider, provider_conversation_id, title, model, project_id,
-                imported, started_at, import_key
-            ) VALUES ($1,$2,$3,$4,$5,$6,coalesce($7, now()),$8)
+                imported, started_at, import_key,
+                harness, machine, device_id, mode, parent_conversation_id,
+                source, registered_by, metadata
+            ) VALUES (
+                $1,$2,$3,$4,$5,$6,coalesce($7, now()),$8,
+                $9,$10,$11,$12,$13,coalesce($14, 'mcp'),$15,$16::jsonb
+            )
             ON CONFLICT (provider, provider_conversation_id)
                 WHERE provider_conversation_id IS NOT NULL
             DO UPDATE SET
                 title = coalesce(nullif(btrim(EXCLUDED.title), ''), conversations.title),
                 model = coalesce(nullif(btrim(EXCLUDED.model), ''), conversations.model),
                 project_id = coalesce(EXCLUDED.project_id, conversations.project_id),
+                harness = coalesce(conversations.harness, EXCLUDED.harness),
+                machine = coalesce(conversations.machine, EXCLUDED.machine),
+                device_id = coalesce(conversations.device_id, EXCLUDED.device_id),
+                mode = coalesce(conversations.mode, EXCLUDED.mode),
+                parent_conversation_id = coalesce(
+                    conversations.parent_conversation_id, EXCLUDED.parent_conversation_id),
+                source = coalesce(nullif(conversations.source, 'mcp'), EXCLUDED.source),
+                registered_by = coalesce(conversations.registered_by, EXCLUDED.registered_by),
+                metadata = conversations.metadata || EXCLUDED.metadata,
+                ended_at = CASE WHEN $17::boolean THEN NULL ELSE conversations.ended_at END,
+                end_reason = CASE WHEN $17::boolean THEN NULL ELSE conversations.end_reason END,
                 updated_at = now()
             RETURNING id, project_id, metadata, (xmax = 0) AS created
             """,
@@ -238,6 +312,20 @@ class ConversationStore:
             imported,
             started_at,
             f"{provider}:{external_id}",
+            harness,
+            machine,
+            device_id,
+            mode,
+            parent_conversation_id,
+            source,
+            # The caller's verified identity (email or sub), never a display
+            # name: it is what a later id-less call attaches to.
+            _clean_identity(registered_by),
+            # A dict, not a pre-stringified blob: db/pool.py registers a jsonb
+            # codec that encodes on the way out, so json.dumps here would store
+            # a JSON *string* and RETURNING would hand back a str.
+            _drop_empty(registration or {}),
+            revive,
         )
         if row is None:  # pragma: no cover
             raise RuntimeError("conversation upsert returned no row")

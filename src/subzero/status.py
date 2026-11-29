@@ -94,3 +94,50 @@ class StatusService:
             "last_worker": (row or {}).get("last_worker"),
             "loop_leases": [dict(r) for r in leases],
         }
+
+    async def registration_coverage(self) -> dict[str, Any]:
+        """Per-app coverage: sessions registered, live, and how each arrived.
+
+        The coverage matrix in docs/diagnostics is generated from this, not from
+        a hand-count, so a claim of capture can be re-checked at any time.
+        `live` counts rows not ended, `by_source` splits the routes (mcp tool,
+        hook, watcher, browser ingest, import).
+        """
+        rows = await self._db.fetch(
+            """
+            SELECT provider,
+                   coalesce(harness, '-') AS harness,
+                   source,
+                   count(*) AS sessions,
+                   count(*) FILTER (WHERE ended_at IS NULL) AS live,
+                   count(*) FILTER (WHERE provider_conversation_id LIKE 'synthetic:%')
+                       AS synthetic_ids,
+                   max(updated_at) AS last_seen
+            FROM conversations
+            GROUP BY 1, 2, 3
+            ORDER BY sessions DESC
+            """
+        )
+        agents = await self._db.fetchrow(
+            """
+            SELECT count(*) AS agent_sessions,
+                   count(*) FILTER (WHERE ended_at IS NULL) AS agent_live,
+                   count(*) FILTER (WHERE conversation_id IS NOT NULL) AS linked
+            FROM agent_sessions
+            """
+        )
+        return {
+            "apps": [
+                {
+                    "provider": r["provider"],
+                    "harness": None if r["harness"] == "-" else r["harness"],
+                    "source": r["source"],
+                    "sessions": r["sessions"],
+                    "live": r["live"],
+                    "synthetic_ids": r["synthetic_ids"],
+                    "last_seen": r["last_seen"].isoformat() if r["last_seen"] else None,
+                }
+                for r in rows
+            ],
+            "agents": dict(agents) if agents else {},
+        }

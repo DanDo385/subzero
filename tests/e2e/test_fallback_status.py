@@ -63,3 +63,23 @@ async def test_status_reports_the_worker_heartbeat(http_client, services) -> Non
     assert "worker" in body
     age = body["worker"]["last_event_age_seconds"]
     assert age is None or isinstance(age, (int, float)), age
+
+
+async def test_status_reports_per_app_registration_coverage(http_client, services) -> None:
+    """The coverage matrix comes from this query, not from a hand count."""
+    await services.sessions.ensure_conversation(
+        provider="claude",
+        provider_conversation_id="live:coverage-probe",
+        source="mcp",
+        registered_by="tester@example.com",
+    )
+    body = (
+        await http_client.get("/status", headers={"Authorization": f"Bearer {MCP_AUTH_TOKEN}"})
+    ).json()
+
+    apps = body["coverage"]["apps"]
+    row = next(a for a in apps if a["provider"] == "claude" and a["source"] == "mcp")
+    assert row["sessions"] >= 1
+    assert row["live"] >= 1
+    assert set(row) >= {"provider", "harness", "source", "sessions", "live", "synthetic_ids"}
+    assert "linked" in body["coverage"]["agents"]

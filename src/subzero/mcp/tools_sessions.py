@@ -21,10 +21,17 @@ from subzero.auth import scopes
 from subzero.auth.principal import current_principal
 from subzero.mcp.compact import dump
 from subzero.mcp.result import ToolResult, object_output_schema, text_and_structured
+from subzero.sessions.registration import SessionRegistration
 from subzero.sessions.service import SessionService
 
 
-def register(mcp: FastMCP, *, audit: AuditService, sessions: SessionService) -> None:
+def register(
+    mcp: FastMCP,
+    *,
+    audit: AuditService,
+    sessions: SessionService,
+    registration: SessionRegistration,
+) -> None:
     @mcp.tool(
         name="session_open",
         tags={"sessions", "write"},
@@ -55,6 +62,37 @@ def register(mcp: FastMCP, *, audit: AuditService, sessions: SessionService) -> 
         ],
         title: Annotated[str | None, Field(description="Short title for the session.")] = None,
         model: Annotated[str | None, Field(description="Model name, for the record.")] = None,
+        harness: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "The harness you are running in when that differs from provider: "
+                    "claude-code, codex-cli, omp, pi, opencode, cursor, agy, firstmate. "
+                    "A chat app in a browser can leave this out."
+                )
+            ),
+        ] = None,
+        machine: Annotated[
+            str | None, Field(description="Your machine name, when you know it (mbp, ubuntu).")
+        ] = None,
+        mode: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "How this session was started: startup, resume, new, fork, compact "
+                    "or headless. From your harness's own session-start payload if it has one."
+                )
+            ),
+        ] = None,
+        parent_conversation_id: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "The session id this one was forked or spawned from, when there is one. "
+                    "Keeps a subagent under the session that started it."
+                )
+            ),
+        ] = None,
     ) -> ToolResult:
         """Open this chat's session in Subzero, on the first prompt.
 
@@ -64,12 +102,24 @@ def register(mcp: FastMCP, *, audit: AuditService, sessions: SessionService) -> 
         the chat. A second call with the same client_session_id returns the
         same session instead of duplicating it.
         """
-        session_id, created = await sessions.open_session(
+        principal = current_principal()
+        result = await registration.register(
             provider=provider,
             client_session_id=client_session_id,
             title=title,
             model=model,
+            harness=harness,
+            machine=machine,
+            mode=mode,
+            parent_conversation_id=parent_conversation_id,
+            # A device token has no subject email; the verified identity is what
+            # a later id-less call attaches to.
+            registered_by=None if principal.is_anonymous else principal.subject,
+            source="mcp",
+            revive=True,
         )
+        session_id = UUID(result["session_id"])
+        created = bool(result["created"])
         await audit.record(
             tool="session_open",
             action="create" if created else "open",

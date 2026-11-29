@@ -23,7 +23,9 @@ from subzero.services import Services
 
 def register_all(mcp: FastMCP, s: Services) -> None:
     """The one place that reads the container: each module gets only its own."""
-    tools_context.register(mcp, retrieval=s.retrieval, settings=s.settings)
+    tools_context.register(
+        mcp, retrieval=s.retrieval, settings=s.settings, registration=s.registration
+    )
     tools_email.register(mcp, emails=s.email)
     tools_memory.register(
         mcp, audit=s.audit, memories=s.memories, projects=s.projects, sessions=s.sessions
@@ -46,7 +48,9 @@ def register_all(mcp: FastMCP, s: Services) -> None:
         settings=s.settings,
         sync_queue=s.sync_queue,
     )
-    tools_sessions.register(mcp, audit=s.audit, sessions=s.sessions)
+    tools_sessions.register(
+        mcp, audit=s.audit, sessions=s.sessions, registration=s.registration
+    )
     tools_projects.register(mcp, audit=s.audit, projects=s.projects)
     tools_artifacts.register(
         mcp,

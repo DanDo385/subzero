@@ -107,6 +107,11 @@ class SessionService(ConversationStore):
         historical_import: bool = False,
         home: str | None = None,
         concepts: list[str] | None = None,
+        harness: str | None = None,
+        machine: str | None = None,
+        device_id: str | None = None,
+        mode: str | None = None,
+        source: str | None = None,
     ) -> CheckpointResult:
         decisions = decisions or []
         facts = facts or []
@@ -182,6 +187,17 @@ class SessionService(ConversationStore):
                 model=model,
                 project_id=routed_project_id,
                 imported=historical_import,
+                # Where the session came from. Only fills gaps: a session
+                # opened by a hook keeps the hook's attribution, and the
+                # id-based path above already resolved an existing row.
+                harness=harness,
+                machine=machine,
+                device_id=device_id,
+                mode=mode,
+                source=source,
+                # The verified caller, so an id-less checkpoint lands on one
+                # live session instead of a title-keyed synthetic bucket.
+                registered_by=principal.subject if not principal.is_anonymous else None,
                 conn=conn,
             )
             tally.bump(tally.created if conv_created else tally.updated, "conversations")
