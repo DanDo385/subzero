@@ -81,6 +81,68 @@ def embed_backfill(batch_size: int, max_batches: int) -> None:
     asyncio.run(run())
 
 
+@main.command(name="import-local")
+@click.argument("provider", type=click.Choice(["claude", "codex"]))
+@click.option(
+    "--root",
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    default=None,
+    help="History root (default: ~/.claude/projects or ~/.codex/sessions).",
+)
+@click.option(
+    "--since",
+    type=click.DateTime(formats=["%Y-%m-%d"]),
+    default=None,
+    help="Only sessions that started on or after this date (default: all).",
+)
+@click.option("--limit", type=int, default=None, help="Stop after N conversations (trial run).")
+@click.option(
+    "--concurrency",
+    type=int,
+    default=None,
+    help="Conversations at once (SUBZERO_IMPORT_CONCURRENCY).",
+)
+def import_local(
+    provider: str, root: Path | None, since: Any, limit: int | None, concurrency: int | None
+) -> None:
+    """Import this machine's Claude Code or Codex session histories.
+
+    Recovers transcripts the live pipeline never saw: coding sessions have
+    no export button, so their JSONL is the only copy. Safe to re-run:
+    sessions are keyed on their local ids, so nothing is duplicated.
+    """
+    from datetime import date
+
+    from subzero.importers.local_harness import iter_local_sessions, limitations
+
+    settings = get_settings()
+    if concurrency is not None:
+        settings.import_concurrency = concurrency
+    _configure_cli_logging(settings)
+    since_date: date | None = since.date() if since is not None else None
+
+    async def run() -> None:
+        services = await _with_services(settings)
+        try:
+            conversations = iter_local_sessions(provider, root=root, since=since_date)
+            report = await services.importer.run_conversations(
+                conversations,
+                provider=provider,
+                source_label=f"{provider}-local",
+                limitations=limitations(provider),
+                limit=limit,
+            )
+            click.echo(json.dumps(report.as_dict(), indent=2))
+            if report.limitations:
+                click.secho("\\nKnown limitations of this source:", fg="yellow", bold=True)
+                for note in report.limitations:
+                    click.secho(f"  - {note}", fg="yellow")
+        finally:
+            await services.aclose()
+
+    asyncio.run(run())
+
+
 @main.command(name="import")
 @click.argument("provider", type=click.Choice([*sorted(IMPORTERS), "auto"]))
 @click.argument("archive", type=click.Path(exists=True, dir_okay=False, path_type=Path))

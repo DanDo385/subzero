@@ -21,6 +21,7 @@ Running the same archive twice is a no-op beyond refreshed timestamps.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -187,6 +188,54 @@ class ImportRunner:
         # Parsing is sequential; storing and classifying run a few at a time,
         # because each conversation is dominated by a Jev round trip. At most
         # 2 x concurrency parsed conversations are held in memory.
+        await self._drain(
+            (c for c in importer.parse(archive)),
+            report,
+            limit=limit,
+            problems=getattr(importer, "problems", []),
+        )
+
+        await self._db.execute(
+            """
+            UPDATE source_documents
+            SET import_status = 'imported', conversation_count = $2,
+                artifact_count = $3, report = $4
+            WHERE id = $1
+            """,
+            source_id,
+            report.conversations_imported,
+            report.attachments_captured + report.attachments_referenced,
+            report.as_dict(),
+        )
+        return report
+
+    async def run_conversations(
+        self,
+        conversations: Iterator[NormalizedConversation],
+        *,
+        provider: str,
+        source_label: str,
+        limitations: list[str],
+        limit: int | None = None,
+    ) -> ImportReport:
+        """Import already-parsed conversations (local histories, reseeds).
+
+        No archive to hash or store: identity comes from each conversation's
+        own provider id, so re-running imports only what is new.
+        """
+        report = ImportReport(provider=provider, archive_sha256=f"local:{source_label}")
+        report.limitations = list(limitations)
+        await self._drain(conversations, report, limit=limit, problems=[])
+        return report
+
+    async def _drain(
+        self,
+        conversations: Iterator[NormalizedConversation],
+        report: ImportReport,
+        *,
+        limit: int | None,
+        problems: list[str],
+    ) -> None:
         concurrency = max(1, self._settings.import_concurrency)
         semaphore = asyncio.Semaphore(concurrency)
         pending: set[asyncio.Task[None]] = set()
@@ -202,7 +251,7 @@ class ImportRunner:
                         f"{type(exc).__name__}: {exc}"
                     )
 
-        for index, conversation in enumerate(importer.parse(archive)):
+        for index, conversation in enumerate(conversations):
             if limit is not None and index >= limit:
                 break
             report.conversations_seen += 1
@@ -212,21 +261,7 @@ class ImportRunner:
         if pending:
             await asyncio.wait(pending)
         # Conversations the parser could not read are named, never dropped silently.
-        report.errors.extend(getattr(importer, "problems", []))
-
-        await self._db.execute(
-            """
-            UPDATE source_documents
-            SET import_status = 'imported', conversation_count = $2,
-                artifact_count = $3, report = $4
-            WHERE id = $1
-            """,
-            source_id,
-            report.conversations_imported,
-            report.attachments_captured + report.attachments_referenced,
-            report.as_dict(),
-        )
-        return report
+        report.errors.extend(problems)
 
     async def _record_source(
         self, archive: Path, *, provider: str, digest: str, store_archive: bool

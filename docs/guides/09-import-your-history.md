@@ -92,6 +92,20 @@ A few thousand conversations take a few minutes to an hour, depending mostly on 
 You can stop with Ctrl-C and run the same command again later; it carries on without duplicating
 anything.
 
+## Coding sessions on this machine (no export needed)
+
+Claude Code and Codex sessions never had an export button, so their transcripts live only in
+`~/.claude/projects` and `~/.codex/sessions`. Import them directly when the live pipeline missed
+them (for example, chats from before `session_open` existed):
+
+```bash
+uv run subzero import-local claude --since 2026-11-25
+uv run subzero import-local codex  --since 2026-11-25
+```
+
+Only user and assistant prose is imported; tool calls, thinking blocks, sidechains and system
+prompts stay out. Safe to re-run: sessions are keyed on their local ids.
+
 ## Step 5 (optional): Close reading of the important ones
 
 The sorting pass flags conversations that are worth reading closely: ones with decisions, findings or
