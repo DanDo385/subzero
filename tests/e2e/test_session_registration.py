@@ -36,7 +36,11 @@ async def test_bootstrap_registers_the_session_of_a_writer(mcp_client, services)
     """One bootstrap creates a full row: provider, harness, caller, source."""
     result = await mcp_client.call_tool(
         "context_bootstrap",
-        {"query": "register at creation", "provider": "claude", "client_session_id": "4f0a1a52-0000-4000-8000-0000000000a1"},
+        {
+            "query": "register at creation",
+            "provider": "claude",
+            "client_session_id": "4f0a1a52-0000-4000-8000-0000000000a1",
+        },
     )
     session = _session_field(result)
     assert session.get("registered") is True, session
@@ -59,7 +63,11 @@ async def test_bootstrap_registers_the_session_of_a_writer(mcp_client, services)
 
 async def test_bootstrap_is_idempotent_per_client_session_id(mcp_client, services) -> None:
     """Retries and a second chat in the same window must not double-register."""
-    args = {"query": "idempotent", "provider": "claude", "client_session_id": "aaaa1111-0000-4000-8000-0000000000b2"}
+    args = {
+        "query": "idempotent",
+        "provider": "claude",
+        "client_session_id": "aaaa1111-0000-4000-8000-0000000000b2",
+    }
     first = _session_field(await mcp_client.call_tool("context_bootstrap", args))
     second = _session_field(await mcp_client.call_tool("context_bootstrap", args))
     assert first["session_id"] == second["session_id"]
@@ -72,17 +80,21 @@ async def test_bootstrap_is_idempotent_per_client_session_id(mcp_client, service
     assert count == 1
 
 
-async def test_bootstrap_without_an_id_attaches_to_one_live_session(
-    mcp_client, services
-) -> None:
+async def test_bootstrap_without_an_id_attaches_to_one_live_session(mcp_client, services) -> None:
     """A caller that cannot name its chat still gets a row, keyed on identity.
 
     This is the deterministic-attach rule: (provider, verified subject, 30 min
     bucket) resolves to one conversation, so an app that never generates an id
     is still counted as covered instead of landing in the synthetic bucket.
     """
-    first = _session_field(await mcp_client.call_tool("context_bootstrap", {"query": "attach me", "provider": "grok"}))
-    second = _session_field(await mcp_client.call_tool("context_bootstrap", {"query": "attach me again", "provider": "grok"}))
+    first = _session_field(
+        await mcp_client.call_tool("context_bootstrap", {"query": "attach me", "provider": "grok"})
+    )
+    second = _session_field(
+        await mcp_client.call_tool(
+            "context_bootstrap", {"query": "attach me again", "provider": "grok"}
+        )
+    )
 
     assert first["registered"] is True and second["registered"] is True
     assert first["session_id"] == second["session_id"]
@@ -128,9 +140,7 @@ async def test_bootstrap_refuses_an_unknown_provider(mcp_client) -> None:
     assert "not a Subzero app" in session["reason"]
 
 
-async def test_session_open_records_harness_machine_and_mode(
-    mcp_client, services
-) -> None:
+async def test_session_open_records_harness_machine_and_mode(mcp_client, services) -> None:
     """The fields a coverage matrix needs come from session_open too."""
     result = await mcp_client.call_tool(
         "session_open",
@@ -160,7 +170,9 @@ async def test_session_open_records_harness_machine_and_mode(
 
 async def test_hook_endpoint_registers_without_a_model(http_client, services) -> None:
     """A harness hook posts the ids it can actually see. No MCP, no model."""
-    token = await pair_device(http_client, services.db, code="REGHOOK1", scopes=["ingest", "agents"])
+    token = await pair_device(
+        http_client, services.db, code="REGHOOK1", scopes=["ingest", "agents"]
+    )
     headers = {"Authorization": f"Bearer {token}"}
     response = await http_client.post(
         "/api/v1/sessions/register",
@@ -213,7 +225,9 @@ async def test_hook_endpoint_is_idempotent_and_revives(http_client, services) ->
     assert again.status_code == 200, again.text
     assert again.json()["session_id"] == session_id
     assert again.json()["created"] is False
-    ended = await services.db.fetchval("SELECT ended_at FROM conversations WHERE id = $1", session_id)
+    ended = await services.db.fetchval(
+        "SELECT ended_at FROM conversations WHERE id = $1", session_id
+    )
     assert ended is None, "a resumed session is live again"
 
 
@@ -324,13 +338,15 @@ async def test_status_reports_registration_coverage(http_client, services) -> No
     assert row["source"] == "ingest", "an extension capture is attributed to ingest"
 
 
-async def test_registration_survives_a_missing_harness_column_value(
-    mcp_client, services
-) -> None:
+async def test_registration_survives_a_missing_harness_column_value(mcp_client, services) -> None:
     """A chat app has no harness: the row is still complete enough to count."""
     result = await mcp_client.call_tool(
         "context_bootstrap",
-        {"query": "chat app no harness", "provider": "chatgpt", "client_session_id": "cc001122-0000-4000-8000-0000000000d4"},
+        {
+            "query": "chat app no harness",
+            "provider": "chatgpt",
+            "client_session_id": "cc001122-0000-4000-8000-0000000000d4",
+        },
     )
     session = _session_field(result)
     assert session["registered"] is True
@@ -339,3 +355,45 @@ async def test_registration_survives_a_missing_harness_column_value(
     )
     assert row["harness"] is None, "provider chatgpt is not a harness"
     assert row["source"] == "mcp"
+
+
+async def test_agent_hook_start_also_registers_a_conversation(http_client, services) -> None:
+    """Every harness already posting a session-start hook gets a row.
+
+    `subzero hook session-start` POSTs /api/v1/agents/start with harness,
+    external id, machine, cwd and branch. That is a creation-time signal with no
+    model in the loop, so the same call now registers the memory-plane row and
+    links the two. An unknown harness string must not break the hook: registration
+    is skipped and the agent session is still created.
+    """
+    token = await pair_device(http_client, services.db, code="AGHOOK01", scopes=["agents"])
+    headers = {"Authorization": f"Bearer {token}"}
+
+    known = await http_client.post(
+        "/api/v1/agents/start",
+        headers=headers,
+        json={
+            "harness": "omp",
+            "external_id": "omp:7c1d-session",
+            "machine": "mbp",
+            "cwd": "/Users/openclaw/Code/subzero",
+            "branch": "main",
+        },
+    )
+    assert known.status_code == 200, known.text
+    agent = known.json()
+    assert agent.get("conversation_id"), agent
+
+    row = await services.db.fetchrow(
+        "SELECT provider, harness, source, machine FROM conversations WHERE id = $1",
+        agent["conversation_id"],
+    )
+    assert (row["provider"], row["harness"], row["source"]) == ("omp", "omp", "hook")
+
+    unknown = await http_client.post(
+        "/api/v1/agents/start",
+        headers=headers,
+        json={"harness": "some-brand-new-distro", "external_id": "sbn:1"},
+    )
+    assert unknown.status_code == 200, unknown.text
+    assert unknown.json().get("conversation_id") is None

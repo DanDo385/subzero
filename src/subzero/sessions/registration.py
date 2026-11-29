@@ -36,9 +36,7 @@ from subzero.sessions.conversations import LIVE_ID_PREFIX, ConversationStore
 #: the coverage matrix counts it under the app. Anything else that can own a
 #: conversation row (claude-code, codex-cli, omp, pi, opencode, cursor, agy,
 #: firstmate) is a harness, and its provider id is the harness name.
-CHAT_PROVIDERS = frozenset(
-    {"chatgpt", "claude", "gemini", "grok", "muse", "codex", "system"}
-)
+CHAT_PROVIDERS = frozenset({"chatgpt", "claude", "gemini", "grok", "muse", "codex", "system"})
 
 #: Where a registration came from. conversations.source has a CHECK with these.
 SOURCES = ("mcp", "ingest", "hook", "watch", "import")
@@ -302,3 +300,55 @@ class SessionRegistration:
             agent_uuid,
             conversation_id,
         )
+
+    async def register_for_agent_session(
+        self,
+        *,
+        agent_session_id: str,
+        harness: str,
+        external_id: str | None,
+        machine: str | None = None,
+        device_id: str | None = None,
+        cwd: str | None = None,
+        branch: str | None = None,
+        mode: str | None = None,
+    ) -> str | None:
+        """Register the memory row for a live coding session. Best-effort.
+
+        A harness hook already POSTs /api/v1/agents/start with its own session
+        id, machine, cwd and branch, so that call is a creation-time signal
+        with no model in it; the agent row and the conversation row are then the
+        same session, linked by agent_sessions.conversation_id.
+
+        The id is the harness's own session id, with the "<harness>:" prefix the
+        hook adds stripped, so an explicit /api/v1/sessions/register for the
+        same chat resolves to this row instead of a second one.
+
+        Returns None when nothing could be registered: an unknown harness (a
+        distro name nobody migrated) must never fail the hook, because a hook
+        that fails the harness is worse than a session nobody counted.
+        """
+        if not external_id:
+            return None
+        cleaned_harness = (harness or "").strip().lower()
+        if cleaned_harness not in await self._provider_ids():
+            return None
+        conversation_key = external_id.removeprefix(f"{cleaned_harness}:") or external_id
+        try:
+            result = await self.register(
+                provider=cleaned_harness,
+                source="hook",
+                provider_conversation_id=conversation_key,
+                harness=cleaned_harness,
+                machine=machine,
+                device_id=device_id,
+                mode=mode,
+                cwd=cwd,
+                branch=branch,
+                agent_session_id=agent_session_id,
+                registered_by=device_id or machine,
+                revive=True,
+            )
+        except ValidationError:
+            return None
+        return str(result["session_id"])

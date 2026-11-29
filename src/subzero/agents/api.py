@@ -107,18 +107,41 @@ def _int(body: dict[str, Any], key: str) -> int | None:
     return value
 
 
-async def start(agents: AgentService, request: Request, device: dict[str, Any]) -> Any:
+async def start(
+    deps: tuple[AgentService, Any], request: Request, device: dict[str, Any]
+) -> Any:
+    agents, registration = deps
     body = await _body(request)
-    return await agents.start(
-        harness=_str(body, "harness") or "unknown",
-        external_id=_str(body, "external_id"),
+    machine = _str(body, "machine") or device.get("device_name")
+    harness = _str(body, "harness") or "unknown"
+    external_id = _str(body, "external_id")
+    row = await agents.start(
+        harness=harness,
+        external_id=external_id,
         name=_str(body, "name"),
-        machine=_str(body, "machine") or device.get("device_name"),
+        machine=machine,
         cwd=_str(body, "cwd"),
         branch=_str(body, "branch"),
         home=_str(body, "home"),
         task=_str(body, "task"),
     )
+    # A hook already knows this session exists; the board row is the creation
+    # signal, so register the conversation from it. Best-effort by design
+    # (sessions/registration.py): an unknown harness must not fail the hook.
+    if registration is not None and not row.get("conversation_id"):
+        conversation_id = await registration.register_for_agent_session(
+            agent_session_id=str(row["id"]),
+            harness=harness,
+            external_id=external_id,
+            machine=machine,
+            device_id=str(device.get("device_id") or "") or None,
+            cwd=_str(body, "cwd"),
+            branch=_str(body, "branch"),
+            mode=_str(body, "mode"),
+        )
+        if conversation_id:
+            row["conversation_id"] = conversation_id
+    return row
 
 
 async def beat(agents: AgentService, request: Request, device: dict[str, Any]) -> Any:
@@ -216,13 +239,19 @@ async def bootstrap(retrieval: RetrievalService, request: Request, device: dict[
 
 
 def build_agent_routes(
-    *, db: Database, agents: AgentService, retrieval: RetrievalService
+    *,
+    db: Database,
+    agents: AgentService,
+    retrieval: RetrievalService,
+    registration: Any = None,
 ) -> list[Route]:
     def authed(handler: Callable[..., Awaitable[Any]], dep: Any) -> Any:
         return _authed(db, partial(handler, dep))
 
     return [
-        Route("/api/v1/agents/start", authed(start, agents), methods=["POST"]),
+        Route(
+            "/api/v1/agents/start", authed(start, (agents, registration)), methods=["POST"]
+        ),
         Route("/api/v1/agents/board", authed(board, agents), methods=["GET"]),
         Route("/api/v1/agents/{session_id}/beat", authed(beat, agents), methods=["POST"]),
         Route("/api/v1/agents/{session_id}/end", authed(end, agents), methods=["POST"]),

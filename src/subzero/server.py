@@ -667,7 +667,12 @@ def _build_routes(
             sessions=services.sessions,
             classification=services.classification,
         ),
-        *build_agent_routes(db=services.db, agents=services.agents, retrieval=services.retrieval),
+        *build_agent_routes(
+            db=services.db,
+            agents=services.agents,
+            retrieval=services.retrieval,
+            registration=services.registration,
+        ),
         *build_registration_routes(services.db, services.registration),
         *build_bridge_routes(settings, bridge=services.bridge, db=services.db),
         # The MCP app owns its own path plus the /.well-known OAuth metadata.
