@@ -108,11 +108,14 @@ def _message(
 ) -> dict[str, Any] | None:
     """A message in ingest shape, or None when there is nothing to store."""
     if isinstance(content, list):
-        # Claude/Cursor put blocks in a list; join the text ones.
+        # Block lists: claude/cursor use {"type":"text"}, codex uses
+        # {"type":"input_text"|"output_text"}. Join the text-bearing ones.
         parts = [
             str(b.get("text", ""))
             for b in content
-            if isinstance(b, dict) and b.get("type") in ("text", None) and b.get("text")
+            if isinstance(b, dict)
+            and b.get("type") in ("text", "input_text", "output_text", None)
+            and b.get("text")
         ]
         content = "\n".join(parts)
     text = str(content or "").replace("\x00", "").strip()
@@ -213,21 +216,17 @@ def read_codex(root: Path) -> Iterator[Discovered]:
             if row.get("type") == "session_meta":
                 meta = payload
                 session_id = str(payload.get("session_id") or payload.get("id") or "")
-            updated = _ts(payload.get("timestamp") or row.get("timestamp")) or updated
-            # `type` is on the envelope, `role` inside the payload: an
-            # assistant_message row carries no role at all.
-            role = payload.get("role") or (
-                "assistant"
-                if row.get("type") in ("assistant_message", "response_item")
-                and payload.get("role") is None
-                and row.get("type") == "assistant_message"
-                else None
-            )
+            updated = _ts(row.get("timestamp") or payload.get("timestamp")) or updated
+            # A turn is payload.type=="message" with a role; `response_item`/
+            # `event_msg` on the envelope is only the transport framing.
+            if payload.get("type") != "message":
+                continue
+            role = payload.get("role")
             if role in ("user", "assistant"):
                 item = _message(
                     role,
-                    payload.get("content") or payload.get("message") or payload.get("text"),
-                    created=payload.get("timestamp") or row.get("timestamp"),
+                    payload.get("content"),
+                    created=row.get("timestamp"),
                     mid=payload.get("id"),
                 )
                 if item:
@@ -263,9 +262,11 @@ def read_grok(root: Path) -> Iterator[Discovered]:
         info = data.get("info") if isinstance(data.get("info"), dict) else {}
         session_id = str(info.get("id") or data.get("id") or summary.parent.name)
         messages: list[dict[str, Any]] = []
-        history = summary.parent / "chat_history.jsonl"
-        for row in _rows(history):
-            role = row.get("role")
+        chat_history = summary.parent / "chat_history.jsonl"
+        for row in _rows(chat_history):
+            # grok puts the role in `type` (system/user/assistant) and the text
+            # in `content`, which is a block list for user turns.
+            role = row.get("role") or row.get("type")
             if role in ("user", "assistant"):
                 item = _message(
                     str(role), row.get("content"), created=row.get("created_at"), mid=row.get("id")

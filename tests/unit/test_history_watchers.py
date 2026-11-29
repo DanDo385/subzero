@@ -76,6 +76,7 @@ def test_codex_session_meta_names_the_session(tmp_path: Path) -> None:
     rows = [
         {
             "type": "session_meta",
+            "timestamp": "2026-11-28T15:13:06Z",
             "payload": {
                 "session_id": "01a223ca-3da3-7153-af2b-3f4427f4ffe3",
                 "cwd": "/Users/dan/Code/subzero",
@@ -83,18 +84,26 @@ def test_codex_session_meta_names_the_session(tmp_path: Path) -> None:
                 "cli_version": "0.159.0",
             },
         },
+        # A turn is payload.type=="message"; content is a block list.
         {
             "type": "response_item",
+            "timestamp": "2026-11-28T15:14:00Z",
             "payload": {
+                "type": "message",
                 "role": "user",
-                "content": "why is the funnel down",
-                "timestamp": "2026-11-28T15:14:00Z",
+                "content": [{"type": "input_text", "text": "why is the funnel down"}],
                 "id": "u1",
             },
         },
         {
-            "type": "assistant_message",
-            "payload": {"content": "the tunnel was off", "timestamp": "2026-11-28T15:15:00Z"},
+            "type": "response_item",
+            "timestamp": "2026-11-28T15:15:00Z",
+            "payload": {
+                "type": "message",
+                "role": "assistant",
+                "content": [{"type": "output_text", "text": "the tunnel was off"}],
+                "id": "a1",
+            },
         },
     ]
     path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
@@ -121,10 +130,14 @@ def test_grok_summary_json_carries_title_and_cwd(tmp_path: Path) -> None:
             }
         )
     )
+    # grok puts the role in `type` and the text in a content block list.
     (session / "chat_history.jsonl").write_text(
-        "\n".join(
-            json.dumps({"role": "user", "content": "the popup shows nothing", "id": "c1"})
-            for _ in range(1)
+        json.dumps(
+            {
+                "type": "user",
+                "content": [{"type": "text", "text": "the popup shows nothing"}],
+                "id": "c1",
+            }
         )
         + "\n"
     )
