@@ -51,6 +51,7 @@ from subzero.config import Settings, get_settings
 from subzero.db import schema_status
 from subzero.db.pool import Database, request_stats
 from subzero.embeddings.refresh import background_refresh
+from subzero.health_api import build_status_route
 from subzero.importers.reclassify import background_classify
 from subzero.ingest import build_ingest_routes
 from subzero.logging_setup import (
@@ -529,7 +530,9 @@ def _verified_key(request: Request, store: LocalObjectStore) -> tuple[str, str] 
     return key, bucket
 
 
-def _build_routes(settings: Settings, services: Services, mcp_app: Any) -> list[Route | Mount]:
+def _build_routes(
+    settings: Settings, services: Services, mcp_app: Any, auth: Any = None
+) -> list[Route | Mount]:
     """Build every route as a closure over THIS app's settings.
 
     Handlers deliberately do not reach for the process-wide `get_settings()`:
@@ -651,6 +654,7 @@ def _build_routes(settings: Settings, services: Services, mcp_app: Any) -> list[
         Route("/", root, methods=["GET"]),
         Route("/healthz", healthz, methods=["GET"]),
         Route("/readyz", readyz, methods=["GET"]),
+        *build_status_route(settings, services=services, auth=auth),
         Route("/worker/jobs/lease", worker_route(lease), methods=["POST"]),
         Route("/worker/jobs/ack", worker_route(ack), methods=["POST"]),
         Route("/worker/edits", worker_route(edits), methods=["POST"]),
@@ -743,7 +747,7 @@ def create_app(settings: Settings | None = None, *, services: Services | None = 
             await services.aclose()
             schema_status.reset()
 
-    routes = _build_routes(settings, services, mcp_app)
+    routes = _build_routes(settings, services, mcp_app, auth=mcp.auth)
 
     middleware = [
         Middleware(SecurityHeadersMiddleware),

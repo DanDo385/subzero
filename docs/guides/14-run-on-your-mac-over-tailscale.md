@@ -86,6 +86,14 @@ Open your Google (or GitHub) OAuth client from [guide 3](03-google-sign-in.md) a
 Check it from your phone with Tailscale on: open the address followed by `/healthz` in a browser.
 It should say `ok`.
 
+For the fuller picture, `GET /status` with any access token answers *which server
+replied, which database it is dialled into, how deep each queue is, and when the
+Obsidian helper last reported*. That is the one endpoint that proves your Vercel
+fallback and your Mac read and write the same database: ask both, compare
+`backend.database_target`, and the `cli_runner`/`runs_cli_here` fields say which
+front can run `run_cli_on_mbp`. It answers on the tailnet only (the Funnel
+404s it), and its body is counts and identity, never your content.
+
 ## Update it
 
 When you pull a newer version, update the database **before** you restart the server. New code
