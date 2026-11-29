@@ -54,7 +54,7 @@ from subzero.retrieval.sql import (
     HOME_HANDOFF_SQL as _HOME_HANDOFF_SQL,
 )
 from subzero.sessions.checkpoint import question_key
-from subzero.util import truncate_for_budget
+from subzero.util import truncate_for_budget, utcnow
 
 if TYPE_CHECKING:
     from subzero.retrieval.service import RetrievalService
@@ -394,6 +394,7 @@ class PackageBuilder:
             package.truncated = True
             size = _wire_tokens(package)
         package.estimated_tokens = size
+        package.generated_at = utcnow()
         return package
 
     async def _semantic_layer(

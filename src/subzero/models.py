@@ -265,6 +265,9 @@ class ContextPackage(Base):
     #: Every layer, including the ones skipped, with the reason.
     layers: list[LayerReport] = Field(default_factory=list)
     conflicts: list[ConflictReport] = Field(default_factory=list)
+    #: When this package was read. Both fronts answer from one database, so a
+    #: fallback read is current; the stamp lets a client say how current.
+    generated_at: datetime | None = None
 
 
 class MemoryRecord(Base):
