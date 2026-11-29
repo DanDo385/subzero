@@ -15,7 +15,7 @@ from typing import Any, NoReturn
 
 import click
 
-from subzero import client, prompt
+from subzero import client, harness_hooks, prompt
 from subzero.agents import runner
 
 HOOK_EVENTS = {
@@ -302,8 +302,49 @@ def register(main: click.Group) -> None:
         help="user: every Claude Code session on this machine; project: this repo only.",
     )
     @click.option("--project", default=os.getcwd, help="Repo for --scope project.")
-    def hooks_install(scope: str, project: str) -> None:
-        """Add the session hooks and /dispatch, /msg, /agents commands."""
+    @click.option(
+        "--target",
+        "targets",
+        multiple=True,
+        help="Harness to install into: claude (default), codex, grok, cursor, agy, "
+        "pi, omp, opencode, or all. Only Claude takes the slash commands.",
+    )
+    def hooks_install(scope: str, project: str, targets: tuple[str, ...]) -> None:
+        """Install the session hooks into one or more coding harnesses."""
+        wanted = tuple(t.strip().lower() for t in targets) or ("claude",)
+        if wanted == ("all",):
+            wanted = ("claude", *harness_hooks.HARNESS_HOOKS, *harness_hooks.EXTENSION_TARGETS)
+        unknown = [
+            t
+            for t in wanted
+            if t not in {"claude", *harness_hooks.HARNESS_HOOKS, *harness_hooks.EXTENSION_TARGETS}
+        ]
+        if unknown:
+            _fail(
+                f"Unknown harness(es): {', '.join(unknown)}. Known: claude, "
+                + ", ".join(harness_hooks.HARNESS_HOOKS)
+                + ", "
+                + ", ".join(harness_hooks.EXTENSION_TARGETS)
+                + ", all."
+            )
+        executable = shutil.which("subzero") or str(Path(sys.argv[0]).resolve())
+        for harness in wanted:
+            if harness == "claude":
+                continue
+            if harness in harness_hooks.EXTENSION_TARGETS:
+                path = harness_hooks.install_extension(harness)
+                click.secho(f"{harness}: adapter written to {path}", fg="green")
+                click.echo(f"  {harness_hooks.EXTENSION_TARGETS[harness]['note']}")
+                continue
+            try:
+                path = harness_hooks.install_hook(harness, executable)
+            except ValueError as exc:
+                _fail(str(exc))
+            click.secho(f"{harness}: session-start hook written to {path}", fg="green")
+            trust = str(harness_hooks.HARNESS_HOOKS[harness].get("trust") or "")
+            if trust:
+                click.secho(f"  One more step: {trust}", fg="yellow")
+
         folder = _claude_dir(scope, project)
         settings_file = folder / "settings.json"
         settings: dict[str, Any] = {}
@@ -315,7 +356,8 @@ def register(main: click.Group) -> None:
             backup = settings_file.with_name("settings.json.before-subzero")
             if not backup.exists():
                 shutil.copyfile(settings_file, backup)
-        executable = shutil.which("subzero") or str(Path(sys.argv[0]).resolve())
+        if "claude" not in wanted:
+            return
         _merge_hooks(settings, shlex.quote(executable))
         folder.mkdir(parents=True, exist_ok=True)
         settings_file.write_text(json.dumps(settings, indent=2) + "\n")
@@ -330,9 +372,25 @@ def register(main: click.Group) -> None:
     @hooks.command(name="uninstall")
     @click.option("--scope", type=click.Choice(["user", "project"]), default="user")
     @click.option("--project", default=os.getcwd)
-    def hooks_uninstall(scope: str, project: str) -> None:
+    @click.option(
+        "--target", "targets", multiple=True, help="Harness to clean; default claude, or all."
+    )
+    def hooks_uninstall(scope: str, project: str, targets: tuple[str, ...]) -> None:
         """Remove subzero's hooks and slash commands."""
+        wanted = tuple(t.strip().lower() for t in targets) or ("claude",)
+        if wanted == ("all",):
+            wanted = ("claude", *harness_hooks.HARNESS_HOOKS, *harness_hooks.EXTENSION_TARGETS)
+        for harness in wanted:
+            if harness in harness_hooks.HARNESS_HOOKS:
+                harness_hooks.uninstall_hook(harness)
+                click.echo(f"{harness}: hooks removed")
+            elif harness in harness_hooks.EXTENSION_TARGETS:
+                harness_hooks.extension_path(harness).unlink(missing_ok=True)
+                click.echo(f"{harness}: adapter removed")
         folder = _claude_dir(scope, project)
+        if "claude" not in wanted:
+            click.secho("Removed.", fg="green")
+            return
         settings_file = folder / "settings.json"
         if settings_file.is_file():
             settings = json.loads(settings_file.read_text() or "{}")

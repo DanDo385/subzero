@@ -33,16 +33,39 @@ fill in, because every session starts with them:
 
 Keep both short (about 40 lines). Never put passwords or tokens in them.
 
-## 2. Install the hooks into Claude Code
+## 2. Install the hooks into your harnesses
 
 ```bash
-subzero hooks install
+subzero hooks install                       # Claude Code only
+subzero hooks install --target codex,grok   # or any harness, comma-separated
+subzero hooks install --target all          # every harness this machine has
 ```
 
-This adds four hooks to `~/.claude/settings.json` (your other settings and hooks are kept, and the
-original is saved as `settings.json.before-subzero`) plus three slash commands: `/dispatch`,
+Claude Code gets four hooks in `~/.claude/settings.json` (your other settings and hooks are kept,
+and the original is saved as `settings.json.before-subzero`) plus three slash commands: `/dispatch`,
 `/msg` and `/agents`. Start a new Claude Code session to load them. To undo:
 `subzero hooks uninstall`. Use `--scope project` to install for one repo only.
+
+Every session-start hook also **registers the session in Subzero**, so a chat gets a real row the
+moment it starts instead of waiting for a model to remember to save one. The harness, machine,
+working directory and branch come from the hook payload, which no model has to touch.
+
+Each harness keeps its hooks in its own file and shape, and `--target` writes the right one:
+
+| Harness | File written | Events | What else you must do |
+| --- | --- | --- | --- |
+| Claude Code | `~/.claude/settings.json` | start, prompt, stop, end | nothing |
+| Codex CLI | `$CODEX_HOME/hooks.json` | start, stop, end | run `/hooks` in Codex once and approve it (Codex refuses an untrusted handler) |
+| grok CLI | `$GROK_HOME/hooks/subzero.json` | start, stop, end | trust the folder once |
+| Cursor agent | `~/.cursor/hooks.json` | `sessionStart`, `stop`, `sessionEnd` | nothing |
+| Antigravity (`agy`) | `~/.gemini/config/hooks.json` | start, stop | approve the hook; it has no session-end event |
+| pi, omp | `extensions/subzero-session.js` | start | none: these harnesses have no command hooks, so the in-process adapter shells out |
+| OpenCode | `plugins/subzero-session.js` | created | none: OpenCode takes a JS plugin, not a command hook |
+
+Muse's native hooks exist in its binary but its own docs say a primary session has no usable
+turn-end surface, and plugins need an experimental flag, so muse is captured by the history
+watcher instead ([§10](#10-keep-it-current-without-a-model)). Mobile apps cannot run any of
+this; see [guide 12](12-daily-use.md) for the export-import route.
 
 What each hook does:
 

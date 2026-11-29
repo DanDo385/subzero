@@ -200,3 +200,116 @@ async def test_the_short_id_from_the_prompt_works_everywhere(connected, services
     await _run("dispatch", "--to", "claude", "scaffold it")
     claimed = await _run("claim", "--as", "claude", "--session", short)
     assert json.loads(claimed.output)["goal"].startswith("scaffold it")
+
+
+async def test_hooks_install_covers_every_supported_harness(home, monkeypatch) -> None:
+    """One command installs a session-start hook per harness, in each shape.
+
+    The shapes differ per vendor (Claude-shaped groups, Cursor's flat list with
+    a version, agy's named-hook map), so a single installer test proves each
+    file is written where that harness reads it, foreign hooks survive, and a
+    second install does not stack copies.
+    """
+    (home / "claude").mkdir()
+    (home / "codex").mkdir()
+    (home / "cursor").mkdir()
+    (home / "grok").mkdir()
+    (home / "gemini").mkdir()
+    (home / "pi").mkdir()
+    (home / "omp").mkdir()
+    (home / "opencode").mkdir()
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / "claude"))
+    monkeypatch.setenv("CODEX_HOME", str(home / "codex"))
+    monkeypatch.setenv("CURSOR_HOME", str(home / "cursor"))
+    monkeypatch.setenv("GROK_HOME", str(home / "grok"))
+    monkeypatch.setenv("AGY_CONFIG_DIR", str(home / "gemini"))
+    monkeypatch.setenv("PI_CONFIG_DIR", str(home / "pi"))
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(home / "omp"))
+    monkeypatch.setenv("OPENCODE_CONFIG_DIR", str(home / "opencode"))
+
+    (home / "codex" / "hooks.json").write_text(
+        json.dumps(
+            {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "say hi"}]}]}}
+        )
+    )
+
+    result = await _run("hooks", "install", "--target", "all")
+    assert result.exit_code == 0, result.output
+
+    codex = json.loads((home / "codex" / "hooks.json").read_text())
+    commands = [h["command"] for g in codex["hooks"]["SessionStart"] for h in g["hooks"]]
+    assert any("--harness codex" in c for c in commands), commands
+    assert "say hi" in commands, "a foreign hook must survive"
+    # Lifecycle beyond creation, so the board stops showing dead sessions.
+    assert set(codex["hooks"]) == {"SessionStart", "Stop", "SessionEnd"}
+    end = [h["command"] for g in codex["hooks"]["SessionEnd"] for h in g["hooks"]]
+    assert any("hook session-end --harness codex" in c for c in end), end
+
+    cursor = json.loads((home / "cursor" / "hooks.json").read_text())
+    assert cursor["version"] == 1
+    assert any("--harness cursor" in h["command"] for h in cursor["hooks"]["sessionStart"])
+
+    agy = json.loads((home / "gemini" / "config" / "hooks.json").read_text())
+    named = agy["hooks"]["subzero"]
+    assert named["enabled"] is True
+    assert any("--harness agy" in h["command"] for h in named["SessionStart"])
+    # agy documents no SessionEnd event: installing one would be a guess.
+    assert set(named) == {"SessionStart", "Stop", "enabled"}
+
+    grok = json.loads((home / "grok" / "hooks" / "subzero.json").read_text())
+    assert any("--harness grok" in h["command"] for h in grok["hooks"]["SessionStart"][0]["hooks"])
+
+    assert "--harness pi" not in (home / "pi" / "extensions" / "subzero-session.js").read_text()
+    assert (
+        'replace("PI_HARNESS", "pi")'
+        or '"pi"' in (home / "pi" / "extensions" / "subzero-session.js").read_text()
+    )
+    assert (home / "omp" / "extensions" / "subzero-session.js").is_file()
+    assert (home / "opencode" / "plugins" / "subzero-session.js").is_file()
+    assert "session.created" in (home / "opencode" / "plugins" / "subzero-session.js").read_text()
+
+    # Reinstall is idempotent.
+    await _run("hooks", "install", "--target", "all")
+    again = json.loads((home / "cursor" / "hooks.json").read_text())
+    assert len(again["hooks"]["sessionStart"]) == 1
+
+    removed = await _run("hooks", "uninstall", "--target", "all")
+    assert removed.exit_code == 0, removed.output
+    # Uninstall removes our handler and leaves an empty (or absent) hooks map.
+    assert not json.loads((home / "cursor" / "hooks.json").read_text()).get("hooks")
+    assert not (home / "opencode" / "plugins" / "subzero-session.js").exists()
+    assert "say hi" in json.dumps(json.loads((home / "codex" / "hooks.json").read_text()))
+
+
+async def test_a_codex_hook_registers_a_session_at_creation(connected, services, tmp_path) -> None:
+    """The whole path: installer output -> harness fires -> a row exists.
+
+    Nothing here asks a model to call a tool. `subzero hook session-start` is
+    run exactly as the installed command line runs it, with the JSON payload
+    Codex sends on stdin.
+    """
+    folder = tmp_path / "codex-project"
+    folder.mkdir()
+    payload = {
+        "hook_event_name": "SessionStart",
+        "session_id": "0198a2b3-codex-live",
+        "cwd": str(folder),
+        "model": "gpt-5-codex",
+        "source": "startup",
+    }
+    started = await _run(
+        "hook", "session-start", "--harness", "codex-cli", stdin=json.dumps(payload)
+    )
+    assert started.exit_code == 0
+    assert "# subzero" in started.output
+
+    agent = await services.db.fetchrow(
+        "SELECT id, conversation_id FROM agent_sessions WHERE external_id = $1",
+        "codex-cli:0198a2b3-codex-live",
+    )
+    assert agent["conversation_id"] is not None, "the hook created the memory row too"
+    row = await services.db.fetchrow(
+        "SELECT provider, harness, source, mode FROM conversations WHERE id = $1",
+        agent["conversation_id"],
+    )
+    assert (row["provider"], row["harness"], row["source"]) == ("codex", "codex-cli", "hook")
