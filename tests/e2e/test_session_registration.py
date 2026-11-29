@@ -397,3 +397,58 @@ async def test_agent_hook_start_also_registers_a_conversation(http_client, servi
     )
     assert unknown.status_code == 200, unknown.text
     assert unknown.json().get("conversation_id") is None
+
+
+async def test_browser_url_registration_converges_with_the_later_capture(
+    http_client, services
+) -> None:
+    """The extension registers on URL appearance, then captures the full chat.
+
+    Both go to the same row because they share provider_conversation_id: the
+    register call (source=ingest, harness=browser) creates it, and the full
+    ingest upsert fills in the messages without creating a second row.
+    """
+    token = await pair_device(http_client, services.db, code="CONVERG1", scopes=["ingest"])
+    headers = {"Authorization": f"Bearer {token}"}
+
+    registered = await http_client.post(
+        "/api/v1/sessions/register",
+        headers=headers,
+        json={
+            "provider": "claude",
+            "provider_conversation_id": "conv-converge",
+            "source": "ingest",
+            "harness": "browser",
+        },
+    )
+    assert registered.status_code == 201, registered.text
+
+    captured = await http_client.post(
+        "/api/v1/ingest/conversation",
+        headers=headers,
+        json={
+            "provider": "claude",
+            "provider_conversation_id": "conv-converge",
+            "messages": [
+                {"role": "user", "content": "first turn", "provider_message_id": "m1"},
+                {"role": "assistant", "content": "reply", "provider_message_id": "m2"},
+            ],
+        },
+    )
+    assert captured.status_code == 200, captured.text
+
+    rows = await services.db.fetch(
+        "SELECT id FROM conversations WHERE provider = 'claude' AND provider_conversation_id = 'conv-converge'"
+    )
+    assert len(rows) == 1, "register + capture must land on one row"
+    assert (
+        await services.db.fetchval(
+            "SELECT count(*) FROM messages WHERE conversation_id = $1", rows[0]["id"]
+        )
+        == 2
+    )
+    # The first writer's source stands: it was an ingest-route registration.
+    assert (
+        await services.db.fetchval("SELECT source FROM conversations WHERE id = $1", rows[0]["id"])
+        == "ingest"
+    )

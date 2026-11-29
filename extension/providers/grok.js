@@ -185,8 +185,14 @@ async function listConversations() {
 
 // Registered for the content script: MV3 content scripts are classic scripts
 // and cannot import ES modules, so providers attach to a shared global.
+/** The conversation id in the URL (/c/<id> or /chat/<id>), or null. */
+function conversationIdFromUrl(href) {
+  const match = new URL(href || window.location.href).pathname.match(/\/(?:c|chat)\/([a-zA-Z0-9_-]+)/);
+  return match ? match[1] : null;
+}
+
 (globalThis.__subzeroProviders ||= {}).grok = {
-  extractCurrentConversation, listConversations, isConversationPage,
+  extractCurrentConversation, listConversations, isConversationPage, conversationIdFromUrl,
 };
 
 })();

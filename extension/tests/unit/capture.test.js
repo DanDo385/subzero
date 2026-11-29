@@ -55,7 +55,9 @@ function contentPage({ host = 'chatgpt.com', providers = {}, sendMessage = async
     }
     resolve(undefined);
   });
-  return { send, load, listeners, state };
+  // Drive the content script's URL-appearance registration (window.__subzeroRegisterSeen).
+  const registerSeen = async (href) => { await context.__subzeroRegisterSeen(href); };
+  return { send, load, listeners, state, registerSeen };
 }
 
 const payload = {
@@ -605,4 +607,54 @@ test('the manifest carries no personal server address and the build ships every 
   const referenced = [manifest.background.service_worker, ...manifest.content_scripts[0].js,
     manifest.action.default_popup, manifest.side_panel.default_path, ...Object.values(manifest.icons)];
   for (const file of referenced) assert(fs.existsSync(path.join(root, file)), file);
+});
+
+// ------------------------------------------------- session registration at creation
+
+test('registerConversation posts the conversation id to the register endpoint', async () => {
+  const api = await import(moduleUrl('lib/api.js'));
+  respond = async () => ({ ok: true, status: 201, json: async () => ({ session_id: 'sid', created: true }) });
+  const out = await api.registerConversation('claude', 'conv-real-id', { title: 'Hello', model: 'claude-sonnet' });
+  assert.equal(requests[0].url, 'https://server.example/api/v1/sessions/register');
+  assert.equal(requests[0].body.provider, 'claude');
+  assert.equal(requests[0].body.provider_conversation_id, 'conv-real-id');
+  assert.equal(requests[0].body.source, 'ingest');
+  assert.equal(requests[0].body.harness, 'browser');
+  assert.equal(out.created, true);
+});
+
+test('registerConversation is a no-op when the browser is not paired', async () => {
+  const api = await import(moduleUrl('lib/api.js'));
+  delete state.deviceToken;
+  // Must resolve (not throw) and send nothing: an unpaired browser is not an error.
+  const out = await api.registerConversation('claude', 'conv-real-id');
+  assert.equal(out, null);
+  assert.equal(requests.length, 0);
+});
+
+test('registerConversation swallows a server refusal without breaking the page', async () => {
+  const api = await import(moduleUrl('lib/api.js'));
+  respond = async () => ({ ok: false, status: 400, text: async () => '{"error":"Unknown provider"}' });
+  // A failed registration is logged, never thrown: it must not break capture.
+  const out = await api.registerConversation('claude', 'conv-real-id');
+  assert.equal(out, null);
+});
+
+test('a new conversation URL registers it once, before any capture', async () => {
+  const sent = [];
+  const page = contentPage({
+    host: 'claude.ai',
+    providers: {
+      claude: {
+        conversationIdFromUrl: (href) => (href.match(/\/chat\/([a-z0-9-]+)/) || [])[1] || null,
+        extractCurrentConversation: async () => null, // nothing captured yet
+      },
+    },
+    sendMessage: async (m) => { if (m.action === 'registerSession') sent.push(m); return { ok: true }; },
+  });
+  // Simulate the page observing a new chat URL.
+  await page.registerSeen('https://claude.ai/chat/conv-first');
+  await page.registerSeen('https://claude.ai/chat/conv-first'); // same URL: no second call
+  await page.registerSeen('https://claude.ai/chat/conv-second');
+  assert.deepEqual(sent.map((m) => m.payload.provider_conversation_id), ['conv-first', 'conv-second']);
 });

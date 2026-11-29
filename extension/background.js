@@ -4,7 +4,7 @@
 
 import { enqueue, drain, retryFailed, getStatus } from './lib/queue.js';
 import { sendToProviderTab, PROVIDER_HOSTS } from './lib/tabs.js';
-import { getSyncState, isPaired } from './lib/api.js';
+import { getSyncState, isPaired, registerConversation } from './lib/api.js';
 
 const PROCESS_ALARM = 'processQueue';
 const SYNC_ALARM = 'periodicSync';
@@ -109,6 +109,15 @@ chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
         drain(); // deliver now; do not make the tab wait for the server
         return { ok: true, ...info };
       }));
+    }
+    case 'registerSession': {
+      // Register on URL appearance; never let it fail the tab or the capture.
+      const p = request.payload || {};
+      return reply(
+        registerConversation(p.provider, p.provider_conversation_id, p.extra || {})
+          .then((result) => ({ ok: true, result }))
+          .catch((err) => ({ ok: true, error: err.message })),
+      );
     }
     case 'captureTab':
       return reply(sendToProviderTab(request.tabId, { action: 'capture' }));

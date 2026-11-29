@@ -49,6 +49,43 @@
     return mod;
   }
 
+  // Conversations this tab has already registered by URL, so a URL re-seen on
+  // every DOM mutation registers once. The full capture later upserts the same
+  // provider_conversation_id, so this and that converge on one row.
+  const registeredIds = new Set();
+
+  /**
+   * Register the conversation in the current URL the moment it appears, before
+   * any reply finishes. A chat that is opened and abandoned still gets a row.
+   * Best effort: the service worker decides whether the browser is paired, and
+   * a refusal never throws here.
+   */
+  async function registerSeenConversation(href) {
+    if (!isCurrent()) return;
+    let conversationId = null;
+    try {
+      const mod = providerModule();
+      if (typeof mod.conversationIdFromUrl === 'function') {
+        conversationId = mod.conversationIdFromUrl(href || window.location.href);
+      }
+    } catch {
+      return;
+    }
+    if (!conversationId || registeredIds.has(conversationId)) return;
+    registeredIds.add(conversationId);
+    try {
+      await chrome.runtime.sendMessage({
+        action: 'registerSession',
+        payload: { provider, provider_conversation_id: conversationId },
+      });
+    } catch {
+      // An orphaned copy or a dead service worker: capture still works without it.
+    }
+  }
+
+  // Test/manual hook: register whatever conversation a URL names.
+  window.__subzeroRegisterSeen = registerSeenConversation;
+
   /** Hand a capture to the service worker and wait until it is persisted. */
   async function queueCapture(data) {
     if (data.provider !== provider) throw new Error('Provider mismatch. Refresh this tab.');
@@ -278,6 +315,8 @@
   }
 
   let lastUrl = window.location.href;
+  // Register the conversation already open when the script first loads.
+  void registerSeenConversation(lastUrl);
   const observer = new MutationObserver(() => {
     if (!isCurrent()) {
       observer.disconnect();
@@ -286,6 +325,8 @@
     if (window.location.href !== lastUrl) {
       lastUrl = window.location.href;
       lastFingerprint = null;
+      // A new conversation URL: register it now, do not wait for a reply.
+      void registerSeenConversation(lastUrl);
     }
     scheduleAutoCapture();
   });

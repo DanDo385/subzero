@@ -184,8 +184,15 @@ async function extractCurrentConversation() {
 
 // Registered for the content script: MV3 content scripts are classic scripts
 // and cannot import ES modules, so providers attach to a shared global.
+/** The conversation id in the URL, or null on a non-chat page. No fetch. */
+function conversationIdFromUrl(href) {
+  const match = new URL(href || window.location.href).pathname.match(/\/chat\/([a-zA-Z0-9-]+)/);
+  return match ? match[1] : null;
+}
+
 (globalThis.__subzeroProviders ||= {}).claude = {
   getOrgId, listPage, listConversations, fetchConversation, extractCurrentConversation,
+  conversationIdFromUrl,
 };
 
 })();

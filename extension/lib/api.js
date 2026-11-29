@@ -160,6 +160,42 @@ async function ingestConversation(payload) {
 }
 
 /**
+ * Register a conversation the moment it appears, before its turns are captured.
+ *
+ * The full capture waits for a reply to finish and needs the platform's id from
+ * the API; this only needs the id in the URL, so a conversation that is opened
+ * and abandoned still gets a row. It converges with the later capture: both send
+ * the same provider_conversation_id, and the server upserts on that key. Best
+ * effort by design - an unpaired browser or a refused registration returns null
+ * and never breaks capture or the page.
+ */
+async function registerConversation(provider, providerConversationId, extra = {}) {
+  if (!provider || !providerConversationId) return null;
+  if (!(await isPaired())) return null;
+  try {
+    const resp = await authedFetch('/api/v1/sessions/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        provider,
+        provider_conversation_id: providerConversationId,
+        source: 'ingest',
+        harness: 'browser',
+        ...extra,
+      }),
+    });
+    if (!resp.ok) {
+      console.warn(`[subzero] register refused: ${resp.status}`);
+      return null;
+    }
+    return await resp.json();
+  } catch (err) {
+    console.warn('[subzero] register failed:', err?.message || err);
+    return null;
+  }
+}
+
+/**
  * What the server already has for a provider:
  * { count, latest, conversations: { providerConversationId: providerUpdatedAt|null } }.
  */
@@ -194,6 +230,6 @@ async function sendSessionMessage(sessionId, text) {
 
 export {
   ServerError, normalizeServerUrl, originPattern, getServerUrl, getDeviceToken, isPaired,
-  forgetPairing, pairDevice, ingestConversation, getSyncState, fetchSession, sendSessionMessage,
-  authedFetch,
+  forgetPairing, pairDevice, ingestConversation, registerConversation, getSyncState,
+  fetchSession, sendSessionMessage, authedFetch,
 };

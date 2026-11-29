@@ -214,8 +214,16 @@ async function listConversations() {
 
 // Registered for the content script: MV3 content scripts are classic scripts
 // and cannot import ES modules, so providers attach to a shared global.
+/** The conversation id in the URL (last path segment under /app/), or null. */
+function conversationIdFromUrl(href) {
+  const url = new URL(href || window.location.href);
+  if (!url.pathname.includes('/app/')) return null;
+  const match = url.pathname.match(/\/([a-zA-Z0-9_-]+)\/?$/);
+  return match ? match[1] : null;
+}
+
 (globalThis.__subzeroProviders ||= {}).gemini = {
-  extractCurrentConversation, listConversations, isConversationPage,
+  extractCurrentConversation, listConversations, isConversationPage, conversationIdFromUrl,
 };
 
 })();

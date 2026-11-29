@@ -89,8 +89,16 @@ async function listConversations() {
 
 // Registered for the content script: MV3 content scripts are classic scripts
 // and cannot import ES modules, so providers attach to a shared global.
+/** The chat id in the URL: a side chat's uuid, or MAIN_CHAT_ID at the root. */
+function conversationIdFromUrl(href) {
+  const path = new URL(href || window.location.href).pathname;
+  const side = path.match(/^\/thread\/([0-9a-f-]{20,})/i);
+  if (side) return side[1];
+  return path === '/' || path === '' ? MAIN_CHAT_ID : null;
+}
+
 (globalThis.__subzeroProviders ||= {}).muse = {
-  extractCurrentConversation, listConversations, isConversationPage,
+  extractCurrentConversation, listConversations, isConversationPage, conversationIdFromUrl,
 };
 
 })();
