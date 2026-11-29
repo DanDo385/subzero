@@ -673,7 +673,7 @@ def _build_routes(
             retrieval=services.retrieval,
             registration=services.registration,
         ),
-        *build_registration_routes(services.db, services.registration),
+        *build_registration_routes(services.db, services.registration, services.sessions),
         *build_bridge_routes(settings, bridge=services.bridge, db=services.db),
         # The MCP app owns its own path plus the /.well-known OAuth metadata.
         Mount("/", app=mcp_app),

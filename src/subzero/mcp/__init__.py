@@ -48,9 +48,7 @@ def register_all(mcp: FastMCP, s: Services) -> None:
         settings=s.settings,
         sync_queue=s.sync_queue,
     )
-    tools_sessions.register(
-        mcp, audit=s.audit, sessions=s.sessions, registration=s.registration
-    )
+    tools_sessions.register(mcp, audit=s.audit, sessions=s.sessions, registration=s.registration)
     tools_projects.register(mcp, audit=s.audit, projects=s.projects)
     tools_artifacts.register(
         mcp,

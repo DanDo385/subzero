@@ -78,8 +78,7 @@ HARNESS_HOOKS: dict[str, dict[str, Any]] = {
         "file": "config/hooks.json",
         "shape": "named",
         "hook_name": "subzero",
-        "trust": "Approve the hook in agy's hooks review; untrusted workspaces "
-        "do not run hooks.",
+        "trust": "Approve the hook in agy's hooks review; untrusted workspaces do not run hooks.",
     },
 }
 
@@ -194,10 +193,7 @@ EVENT_COMMANDS = {
 
 def _command(executable: str, harness: str, event: str) -> str:
     name, _ = EVENT_COMMANDS[event]
-    return (
-        f"{shlex.quote(executable)} hook {name} --harness {shlex.quote(harness)} "
-        "# subzero-hook"
-    )
+    return f"{shlex.quote(executable)} hook {name} --harness {shlex.quote(harness)} # subzero-hook"
 
 
 def _handler(executable: str, harness: str, event: str) -> dict[str, Any]:
@@ -324,4 +320,3 @@ def install_extension(harness: str) -> Path:
 def extension_path(harness: str) -> Path:
     spec = EXTENSION_TARGETS[harness]
     return config_dir(harness) / str(spec["file"])
-

@@ -107,9 +107,7 @@ def _int(body: dict[str, Any], key: str) -> int | None:
     return value
 
 
-async def start(
-    deps: tuple[AgentService, Any], request: Request, device: dict[str, Any]
-) -> Any:
+async def start(deps: tuple[AgentService, Any], request: Request, device: dict[str, Any]) -> Any:
     agents, registration = deps
     body = await _body(request)
     machine = _str(body, "machine") or device.get("device_name")
@@ -249,9 +247,7 @@ def build_agent_routes(
         return _authed(db, partial(handler, dep))
 
     return [
-        Route(
-            "/api/v1/agents/start", authed(start, (agents, registration)), methods=["POST"]
-        ),
+        Route("/api/v1/agents/start", authed(start, (agents, registration)), methods=["POST"]),
         Route("/api/v1/agents/board", authed(board, agents), methods=["GET"]),
         Route("/api/v1/agents/{session_id}/beat", authed(beat, agents), methods=["POST"]),
         Route("/api/v1/agents/{session_id}/end", authed(end, agents), methods=["POST"]),

@@ -259,11 +259,13 @@ async def test_hooks_install_covers_every_supported_harness(home, monkeypatch) -
     grok = json.loads((home / "grok" / "hooks" / "subzero.json").read_text())
     assert any("--harness grok" in h["command"] for h in grok["hooks"]["SessionStart"][0]["hooks"])
 
-    assert "--harness pi" not in (home / "pi" / "extensions" / "subzero-session.js").read_text()
-    assert (
-        'replace("PI_HARNESS", "pi")'
-        or '"pi"' in (home / "pi" / "extensions" / "subzero-session.js").read_text()
-    )
+    # pi and omp have no command hooks, so an in-process adapter is written
+    # instead: the placeholder is replaced with the harness name and it shells
+    # out to the same `subzero hook session-start`.
+    pi_adapter = (home / "pi" / "extensions" / "subzero-session.js").read_text()
+    assert "PI_HARNESS" not in pi_adapter, "the harness name must be substituted"
+    assert '"pi"' in pi_adapter
+    assert '"session-start"' in pi_adapter
     assert (home / "omp" / "extensions" / "subzero-session.js").is_file()
     assert (home / "opencode" / "plugins" / "subzero-session.js").is_file()
     assert "session.created" in (home / "opencode" / "plugins" / "subzero-session.js").read_text()

@@ -39,6 +39,7 @@ from subzero.importers.base import (
 )
 from subzero.importers.routing import ConversationRouter
 from subzero.logging_setup import get_logger
+from subzero.sessions.registration import CHAT_PROVIDERS
 from subzero.sessions.service import SessionService
 from subzero.storage.base import ObjectStore
 from subzero.util import sha256_bytes, truncate_for_budget
@@ -276,9 +277,10 @@ class ImportRunner:
                 started_at=conversation.created_at,
                 # An import describes history; it is not a live chat, so it
                 # registers with its own source and never revives an ended row.
+                # A chat app is its own provider, so harness stays empty; only a
+                # CLI/harness import names one (see registration.CHAT_PROVIDERS).
                 source="import",
-                harness=conversation.provider if conversation.provider not in (
-                    "chatgpt", "claude", "gemini", "grok", "muse", "codex", "system") else None,
+                harness=None if conversation.provider in CHAT_PROVIDERS else conversation.provider,
                 conn=conn,
             )
             inserted = await self._sessions.add_messages(

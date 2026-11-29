@@ -12,7 +12,16 @@ subzero vault-fill"""
 
 from __future__ import annotations
 
-from subzero.cli import bridge, classify, data, gemini_sync, memory_lab, ops, wiki  # noqa: F401
+from subzero.cli import (  # noqa: F401
+    bridge,
+    classify,
+    data,
+    gemini_sync,
+    history,
+    memory_lab,
+    ops,
+    wiki,
+)
 from subzero.cli.app import main
 from subzero.cli_agents import register as register_agent_commands
 

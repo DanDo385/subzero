@@ -15,6 +15,7 @@ every other non-chat route, so registration happens on the tailnet.
 from __future__ import annotations
 
 from typing import Any
+from uuid import UUID
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -38,9 +39,15 @@ def _text(body: dict[str, Any], key: str, limit: int = 200) -> str | None:
 
 
 def build_registration_routes(
-    db: Database, registration: SessionRegistration
+    db: Database, registration: SessionRegistration, sessions: Any = None
 ) -> list[Route]:
-    """Routes for registering a session at creation time."""
+    """Routes for registering a session at creation time.
+
+    `sessions` is the SessionService; when present the route can also store the
+    transcript a history watcher read from the harness's own files, in the same
+    call as the registration. Messages are deduped by provider_message_id, so a
+    watcher may re-send a session it has already seen without duplicating turns.
+    """
 
     async def register(request: Request) -> JSONResponse:
         from subzero.ingest import _bearer_token, _validate_device_token
@@ -103,6 +110,8 @@ def build_registration_routes(
                 cwd=_text(body, "cwd", 500),
                 branch=_text(body, "branch", 200),
                 parent_conversation_id=body.get("parent_conversation_id"),
+                # A watcher names its parent by the harness's own session id.
+                parent_ref=_text(body, "parent_ref", 200),
                 agent_session_id=body.get("agent_session_id"),
                 registered_by=str(device.get("device_id") or ""),
                 revive=body.get("revive") is not False,
@@ -111,7 +120,36 @@ def build_registration_routes(
             # Readable, and never a masked internal error: an unknown provider
             # is the single most likely mistake in a new adapter.
             return JSONResponse({"error": str(exc)}, status_code=400)
+        messages = body.get("messages")
+        inserted = 0
+        if messages and sessions is not None:
+            if not isinstance(messages, list):
+                return JSONResponse({"error": "messages must be a list"}, status_code=400)
+            from subzero.importers.base import parse_timestamp
+
+            normalized: list[dict[str, Any]] = []
+            for message in messages:
+                if not isinstance(message, dict) or not isinstance(message.get("content"), str):
+                    continue
+                if not message["content"].strip():
+                    continue
+                normalized.append(
+                    {
+                        **message,
+                        "content": message["content"].replace("\x00", ""),
+                        "created_at": parse_timestamp(message.get("created_at")),
+                        # A harness transcript is the app's own record: imported
+                        # metadata, not something a model asserted here.
+                        "provenance": "imported_metadata",
+                    }
+                )
+            inserted = await sessions.add_messages(
+                UUID(str(result["session_id"])), normalized, provider=result["provider"]
+            )
+        payload = dict(result)
+        if messages is not None:
+            payload["messages_added"] = inserted
         status = 201 if result["created"] else 200
-        return JSONResponse(result, status_code=status)
+        return JSONResponse(payload, status_code=status)
 
     return [Route("/api/v1/sessions/register", register, methods=["POST"])]

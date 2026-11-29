@@ -172,6 +172,7 @@ class SessionRegistration:
         cwd: str | None = None,
         branch: str | None = None,
         parent_conversation_id: Any = None,
+        parent_ref: str | None = None,
         agent_session_id: Any = None,
         started_at: Any = None,
         registered_by: str | None = None,
@@ -223,7 +224,9 @@ class SessionRegistration:
             machine=_clean(machine, 60, field="machine"),
             device_id=_clean(device_id, 80, field="device_id"),
             mode=_clean(mode, 40, field="mode"),
-            parent_conversation_id=_parent(parent_conversation_id),
+            parent_conversation_id=await self._resolve_parent(
+                parent_conversation_id, parent_ref, provider=cleaned_provider
+            ),
             source=source,
             registered_by=caller,
             revive=revive,
@@ -240,6 +243,34 @@ class SessionRegistration:
             "provider": cleaned_provider,
             "source": source,
         }
+
+    async def _resolve_parent(
+        self, parent_id: Any, parent_ref: str | None, *, provider: str
+    ) -> UUID | None:
+        """A parent session as our UUID: given one, or looked up by harness id.
+
+        A watcher knows the parent as the harness's own session id (the directory
+        a child transcript sits in, `session.parent_id`), not as our row, so it is
+        resolved here and subagent lineage survives the round trip. An
+        unresolvable reference is dropped rather than failing the registration:
+        a child session is still worth recording on its own.
+        """
+        if parent_id is not None:
+            return _parent(parent_id)
+        ref = _clean(parent_ref, 200, field="parent_ref")
+        if not ref:
+            return None
+        row = await self._db.fetchrow(
+            """
+            SELECT id FROM conversations
+             WHERE provider = $1 AND provider_conversation_id IN ($2, $3)
+             ORDER BY started_at DESC NULLS LAST LIMIT 1
+            """,
+            provider,
+            ref,
+            f"{LIVE_ID_PREFIX}{ref}",
+        )
+        return row["id"] if row else None
 
     async def _link_agent_session(self, conversation_id: UUID, agent_session_id: Any) -> None:
         try:
