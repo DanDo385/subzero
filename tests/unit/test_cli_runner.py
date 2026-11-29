@@ -7,6 +7,7 @@ so the user's default tmux server is never listed or killed.
 from __future__ import annotations
 
 import os
+import sys
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -188,3 +189,25 @@ async def test_unauthorized_mcp_request_is_rejected() -> None:
     async with Client(mcp) as client:
         with pytest.raises(ToolError):
             await client.call_tool("run_cli_on_mbp", {"command": "uname -s"})
+
+
+def test_the_host_check_follows_the_setting_and_the_platform(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The second auth check behind the CLI tools, without a server or a DB.
+
+    `off` is what a deployment that must never open a shell sets; `auto` on a
+    non-Darwin platform is what the Vercel fallback actually is. Both must
+    produce False so FastMCP hides the tools from `tools/list`, instead of
+    listing a call that can only answer "not the Mac CLI runner".
+    """
+    ctx: AuthContext = AuthContext(token=None, component=object())  # type: ignore[arg-type]
+
+    assert tools_cli._runs_here(Settings(cli_runner="off"))(ctx) is False
+    assert tools_cli._runs_here(Settings(cli_runner="local"))(ctx) is True
+
+    auto = tools_cli._runs_here(Settings(cli_runner="auto"))
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert auto(ctx) is False
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert auto(ctx) is True

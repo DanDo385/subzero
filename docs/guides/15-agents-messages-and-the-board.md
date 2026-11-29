@@ -212,7 +212,9 @@ your user, and returns the exit code plus the output in the same chat.
 
 The tool is hidden until the client is granted `cli:run` by name. `"*"` does not include it.
 Add `"cli:run"` to that client's entry in `SUBZERO_CLIENT_SCOPE_POLICY`, restart the server,
-and reconnect the app.
+and reconnect the app. It is also hidden on a server that is not your Mac (the Vercel
+fallback, or `SUBZERO_CLI_RUNNER=off`), because that process cannot start the shell: connect
+this tool's clients to the Mac's address, not the fallback.
 
 Say which command and which folder. A short command returns immediately. A long one returns a
 job id; ask for that job and the app calls `cli_job_on_mbp`. The session is removed when the

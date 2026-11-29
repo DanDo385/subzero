@@ -29,6 +29,9 @@ from typing import Any
 from urllib.parse import parse_qsl, unquote, urlencode
 
 from fastmcp import FastMCP
+from fastmcp.server.dependencies import get_access_token
+from fastmcp.server.middleware import Middleware as McpMiddleware
+from fastmcp.server.middleware import MiddlewareContext
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
@@ -38,10 +41,12 @@ from starlette.routing import Mount, Route
 
 from subzero import worker_api
 from subzero.agents.api import build_agent_routes
+from subzero.auth import scopes
 from subzero.auth.kv import PostgresKeyValue
 from subzero.auth.provider import build_auth_provider
 from subzero.auth.ratelimit import RateLimitMiddleware
 from subzero.bridge.api import build_bridge_routes
+from subzero.cli_host.runner import runs_on_this_host
 from subzero.config import Settings, get_settings
 from subzero.db import schema_status
 from subzero.db.pool import Database, request_stats
@@ -99,13 +104,59 @@ a package lists conflicts, ask the user which one stands; do not pick one.
 
 For work on the user's machines, call dispatch (it queues; say so). \
 agents_status shows running coding sessions and who is waiting on the user.
+"""
 
+#: Appended by HonestInstructionsMiddleware only for a caller that can see
+#: the CLI tools: `cli:run` granted by policy AND this process is the Mac.
+#: The deployed wildcard policy hides both tools, so advertising them here
+#: is what made a client hunt for a tool that was never in its list.
+CLI_INSTRUCTIONS = """\
 When the user asks to run a command on this Mac and see the result in this \
 chat, call run_cli_on_mbp with their exact command. Report the host, working \
 directory and exit code. A non-zero exit is the result. Do not use dispatch \
 or agent_run for that command: those queue a coding harness and do not return \
 its output here. Call cli_job_on_mbp when the result says the job is still running.
 """
+
+
+class HonestInstructionsMiddleware(McpMiddleware):
+    """Tell each caller only about the tools it was actually given.
+
+    ``SERVER_INSTRUCTIONS`` is one static string for every client, and it
+    named ``run_cli_on_mbp``/``cli_job_on_mbp`` unconditionally. Both tools
+    require ``cli:run``, which the ``"*"`` policy shorthand never grants
+    (auth/scopes.py EXEC_SCOPES), and both are hidden on a process that is
+    not the Mac (mcp/tools_cli.py host check). A Claude client on 2026-11-28
+    followed the instructions into a tool that was not in its ``tools/list``.
+    The CLI paragraph is therefore appended per connection, only for a token
+    that carries the scope on a host that can run it. Both delivery paths are
+    hooked because the protocol era decides which one fires: modern clients
+    negotiate through ``server/discover`` (FastMCP's ``on_initialize`` does
+    not run for them), legacy clients through ``initialize``.
+    """
+
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+
+    async def on_discover(self, context: MiddlewareContext[Any], call_next: Any) -> Any:
+        return self._advise(await call_next(context))
+
+    async def on_initialize(self, context: MiddlewareContext[Any], call_next: Any) -> Any:
+        return self._advise(await call_next(context))
+
+    def _advise(self, result: Any) -> Any:
+        """Append the CLI paragraph when, and only when, the tools are visible."""
+        if result is None:
+            return result
+        token = get_access_token()
+        granted = token is not None and scopes.CLI_RUN in (token.scopes or ())
+        if not (granted and runs_on_this_host(self.settings)):
+            return result
+        base = result.instructions or SERVER_INSTRUCTIONS
+        if CLI_INSTRUCTIONS.strip() in base:
+            return result
+        result.instructions = f"{base.rstrip()}\n\n{CLI_INSTRUCTIONS.strip()}"
+        return result
 
 
 def build_mcp(settings: Settings, services: Services) -> FastMCP:
@@ -125,6 +176,7 @@ def build_mcp(settings: Settings, services: Services) -> FastMCP:
             # Inside the rate limit: turns tool exceptions into messages a
             # client can act on (see subzero.mcp.errors).
             ReadableErrorsMiddleware(expose_details=not settings.is_prod),
+            HonestInstructionsMiddleware(settings),
         ],
         # Tool results are data, not secrets to leak in a traceback. Anything
         # ReadableErrorsMiddleware does not translate stays masked.

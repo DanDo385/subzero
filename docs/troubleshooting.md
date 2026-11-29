@@ -17,7 +17,7 @@ are stored through the same canonical writers as imported conversations.
 | --- | --- |
 | `AgentMail is not configured` | Leave email in `dry_run=true`, or configure the two `SUBZERO_AGENTMAIL_*` settings using [daily use](guides/12-daily-use.md#optional-email-setup). Restart the server. |
 | No `email` tool appears | Grant the client `email:send` in `SUBZERO_CLIENT_SCOPE_POLICY`, then reconnect it. Read-only clients cannot send. |
-| No `run_cli_on_mbp` tool appears | `cli:run` is not included in `"*"`. Add `"cli:run"` to that client's entry in `SUBZERO_CLIENT_SCOPE_POLICY`, restart the server, then remove and re-add the connector so it refreshes the tool list. |
+| No `run_cli_on_mbp` tool appears | Two gates hide it: `cli:run` is not included in `"*"` (add `"cli:run"` by name to that client's entry in `SUBZERO_CLIENT_SCOPE_POLICY`), and the server you connected to must be the Mac itself (`SUBZERO_CLI_RUNNER=off` or the Vercel fallback hides the tools even when granted). Set the policy, restart, reconnect the app, and point it at the Mac's address. |
 | `Resolve recipients explicitly` | Supply the full address confirmed by the user, not a name or display-name address. |
 | `send_at must be in the future with an explicit timezone` | Ask for a timezone and choose a future time. Do not silently send immediately. |
 | `Confirmation does not match the preview` | Read the existing draft, show it and get confirmation again. |

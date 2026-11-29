@@ -4,6 +4,12 @@ The tool is the whole request surface. It does not add an HTTP route.
 ``cli:run`` is granted by name only, the same way ``agents:exec`` is.
 Stdout and stderr are data: they are returned to the caller and are not
 written to the audit row, the classifier or the embedder.
+
+Both tools carry a second auth check: this process must actually be able to
+start the shell (see ``runs_on_this_host``). A server that is not the Mac
+(Vercel, any Linux host, ``SUBZERO_CLI_RUNNER=off``) hides them from
+``tools/list`` instead of advertising a call that can only refuse. The body
+keeps its guard for in-process/stdio callers, which bypass component auth.
 """
 
 from __future__ import annotations
@@ -14,6 +20,7 @@ from uuid import UUID
 
 from fastmcp import FastMCP
 from fastmcp.server.auth import require_scopes
+from fastmcp.utilities.authorization import AuthContext
 from pydantic import Field
 
 from subzero.audit.service import AuditService
@@ -25,11 +32,27 @@ from subzero.errors import ValidationError
 from subzero.mcp.result import ToolResult, object_output_schema, text_and_structured
 
 
+def _runs_here(settings: Settings):
+    """Component auth check: is this the process that starts the tmux session?
+
+    Evaluated per request, so a policy or setting change takes effect on the
+    next ``tools/list`` without a re-registration. FastMCP drops a component
+    whose auth check fails, which removes it from the listing AND makes a
+    direct call an unknown tool: a client is never shown a button that only
+    answers "This process is not the Mac CLI runner".
+    """
+
+    def check(_ctx: AuthContext) -> bool:
+        return runs_on_this_host(settings)
+
+    return check
+
+
 def register(mcp: FastMCP, *, audit: AuditService, settings: Settings) -> None:
     @mcp.tool(
         name="run_cli_on_mbp",
         tags={"cli", "write"},
-        auth=require_scopes(scopes.CLI_RUN),
+        auth=[require_scopes(scopes.CLI_RUN), _runs_here(settings)],
         annotations={
             "readOnlyHint": False,
             "destructiveHint": True,
@@ -126,7 +149,7 @@ def register(mcp: FastMCP, *, audit: AuditService, settings: Settings) -> None:
     @mcp.tool(
         name="cli_job_on_mbp",
         tags={"cli", "read"},
-        auth=require_scopes(scopes.CLI_RUN),
+        auth=[require_scopes(scopes.CLI_RUN), _runs_here(settings)],
         annotations={
             "readOnlyHint": True,
             "destructiveHint": False,
