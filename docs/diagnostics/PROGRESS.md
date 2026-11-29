@@ -73,3 +73,60 @@ gate says otherwise.
   claude 286, gemini 166, codex 6, muse 4); synthetic 152; live 2; agent_sessions 7 (all
   ≤7d); providers table lacks omp/opencode/cursor/pi/agy/firstmate → new-provider
   registration needs inserts (FK, `mcp/errors.py` masks the violation as internal error).
+
+## Outcome by phase (2026-11-29)
+
+**Phase 1 (CLI tools).** Root cause: `cli:run` is excluded from the `"*"` scope
+shorthand by design (auth/scopes.py EXEC_SCOPES), and the deployed policy on both
+fronts is `{"*":["*"]}`, so FastMCP hides both tools from every client while
+SERVER_INSTRUCTIONS still named them. Hops 3-4 (MBP tmux executor, long-job
+hand-back) were already healthy - proven by direct runner smoke. Fixed: (a) the
+tools carry a second auth check `runs_on_this_host`, so a non-Mac process hides
+them too; (b) `HonestInstructionsMiddleware` appends the CLI paragraph only to a
+caller that has the scope on a host that can run it (both protocol eras: modern
+clients learn instructions from `server/discover`, not `initialize`). Commit f938279.
+The remaining step - granting `cli:run` by naming a client in the policy - is a
+production security change gated on Dan (open question O-2).
+
+**Phase 2 (fallback).** The premise that the fallback cannot serve current reads
+is false as deployed: both fronts are stateless over one Supabase Postgres, so a
+Vercel read is authoritative and a Vercel write lands inline. There is no write
+queue and none is needed for MBP-down; idempotency (deterministic keys) is the
+durability story. What was genuinely missing and is now added: `/status` (which
+front answered, which database, per-queue depth, worker heartbeat, loop leases -
+counts and identity only, tailnet-only), and a `generated_at` stamp on every
+ContextPackage. Commits 88e32db (stamp), 6d5f2ef (/status).
+
+**Phase 3 (capture at creation).** Migration 0027 adds harness/machine/device_id/
+mode/parent_conversation_id/source/registered_by to conversations and
+agent_sessions.conversation_id (the two planes get one key), and seeds harness
+providers. sessions/registration.py is the single rule; three creation-time routes
+use it: context_bootstrap (registers when the caller can write sessions; refuses
+visibly when it cannot), session_open (gains harness/machine/mode/parent), and
+POST /api/v1/sessions/register (hook + watcher, device-token auth). A harness
+session-start hook also registers its conversation via /api/v1/agents/start.
+`subzero hooks install --target` writes per-harness hooks (codex/grok/cursor/agy)
+and in-process adapters (pi/omp/opencode). history.py reads every harness's own
+session store (codex/grok turn formats fixed against real data); history_sync.py
+registers parents-before-children. The extension registers a conversation when its
+URL appears, before capture. Commits e9f8218, ecb4795, 66b870f, d0dfc5d, 0940088,
+143cb34, caf94af, 903bc53, acca606.
+
+**Phase 4 (watcher).** `subzero maintain` is one supervised pass (drain history,
+reconcile synthetic ids without overwriting, count coverage into migration 0028
+maintenance_runs), exits cleanly on a quiet period with a final report. launchd
+(StartInterval) + systemd (timer) templates and install script. Commit e303159.
+
+**Verification.** Full suite 830 passed (baseline 775; +55 tests, none broken);
+extension `npm test` 32 passed; ruff + ruff format --check + mypy clean;
+scripts/smoke.sh 19 passed. Single-command e2e: scripts/e2e.sh.
+
+## Coverage matrix
+
+docs/diagnostics/COVERAGE-MATRIX.md. Honest gaps: native mobile cannot register at
+creation (platform limit; export-import is the route); agy and OpenCode register
+but do not yet extract turns (SQLite transcript tables the readers do not parse).
+
+## Open questions for Dan
+
+See docs/diagnostics/OPEN-QUESTIONS.md.
