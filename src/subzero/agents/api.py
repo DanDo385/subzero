@@ -180,13 +180,33 @@ async def dispatch(agents: AgentService, request: Request, device: dict[str, Any
     )
 
 
+async def queued_goals(agents: AgentService, request: Request, device: dict[str, Any]) -> Any:
+    return {"jobs": await agents.queued_goals()}
+
+
+async def goal(agents: AgentService, request: Request, device: dict[str, Any]) -> Any:
+    return await agents.goal(_uuid(request.path_params["job_id"]))
+
+
 async def claim(agents: AgentService, request: Request, device: dict[str, Any]) -> Any:
     body = await _body(request)
     targets = body.get("targets") or []
     if not isinstance(targets, list) or not all(isinstance(t, str) for t in targets):
         raise ValidationError("targets must be a list of agent names.")
-    job = await agents.claim(await _session(agents, body.get("session_id")), targets=targets)
+    goal_id = body.get("goal_id")
+    job = await agents.claim(
+        await _session(agents, body.get("session_id")),
+        targets=targets,
+        goal_id=_uuid(goal_id, "goal_id") if goal_id is not None else None,
+    )
     return {"job": job}
+
+
+async def release_goal(agents: AgentService, request: Request, device: dict[str, Any]) -> Any:
+    body = await _body(request)
+    return await agents.release_goal(
+        _uuid(request.path_params["job_id"]), await _session(agents, body.get("session_id"))
+    )
 
 
 async def finish(agents: AgentService, request: Request, device: dict[str, Any]) -> Any:
@@ -228,8 +248,11 @@ def build_agent_routes(
         Route("/api/v1/agents/{session_id}/end", authed(end, agents), methods=["POST"]),
         Route("/api/v1/messages", authed(send, agents), methods=["POST"]),
         Route("/api/v1/messages/me", authed(my_messages, agents), methods=["GET"]),
+        Route("/api/v1/dispatch", authed(queued_goals, agents), methods=["GET"]),
         Route("/api/v1/dispatch", authed(dispatch, agents), methods=["POST"]),
         Route("/api/v1/dispatch/claim", authed(claim, agents), methods=["POST"]),
+        Route("/api/v1/dispatch/{job_id}", authed(goal, agents), methods=["GET"]),
+        Route("/api/v1/dispatch/{job_id}/release", authed(release_goal, agents), methods=["POST"]),
         Route("/api/v1/dispatch/{job_id}/finish", authed(finish, agents), methods=["POST"]),
         Route("/api/v1/bootstrap", authed(bootstrap, retrieval), methods=["GET"]),
     ]

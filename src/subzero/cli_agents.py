@@ -401,6 +401,34 @@ def register(main: click.Group) -> None:
         _call("POST", f"/api/v1/agents/{session['id']}/beat", json_body=body)
         click.echo(f"{session['name']}: {status}")
 
+    @agent.command(name="firstmate")
+    @click.option(
+        "--home",
+        type=click.Path(path_type=Path),
+        default=lambda: Path(os.environ.get("FM_HOME", Path.home() / "firstmate")),
+        help="Primary Firstmate home (defaults to FM_HOME or ~/firstmate).",
+    )
+    @click.option("--install", is_flag=True, help="Register the check with the Firstmate watcher.")
+    @click.option("--check", is_flag=True, hidden=True)
+    @click.option("--watch", is_flag=True, hidden=True)
+    def agent_firstmate(home: Path, install: bool, check: bool, watch: bool) -> None:
+        """Pick a harness and model for each waiting goal, or take it yourself."""
+        from subzero.agents.firstmate import Firstmate
+
+        picker = Firstmate(home)
+        try:
+            if install:
+                picker.install()
+                picker.check()
+            elif check:
+                picker.check()
+            else:
+                picker.pick(watch=watch)
+        except client.ClientError as exc:
+            # An unavailable server must not wake or interrupt Firstmate's primary.
+            if not check:
+                raise click.ClickException(str(exc)) from exc
+
     @agent.command(name="run")
     @click.option(
         "--as", "targets", multiple=True, required=True, help="Agent name(s) to take jobs for."

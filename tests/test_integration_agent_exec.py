@@ -255,3 +255,45 @@ async def test_dispatch_and_finish_over_http_carry_the_exec_fields(
     )
     assert bad.status_code == 400
     assert "whole number" in bad.json()["error"]
+
+
+async def test_interactive_claim_is_exact_excludes_commands_and_can_be_released(
+    http, services, code_root
+) -> None:
+    first = await services.agents.dispatch("older", target="crew")
+    command = await services.agents.queue_command("pwd", worktree="subzero/cli-exec")
+    selected = await services.agents.dispatch("chosen", target="claude")
+    holder = (await http.post("/api/v1/agents/start", json={"harness": "omp"})).json()["id"]
+    rival = (await http.post("/api/v1/agents/start", json={"harness": "codex"})).json()["id"]
+
+    async def queued_ids():
+        response = await http.get("/api/v1/dispatch")
+        assert response.status_code == 200, response.text
+        return [job["id"] for job in response.json()["jobs"]]
+
+    async def claim(session: str, goal: str):
+        response = await http.post(
+            "/api/v1/dispatch/claim",
+            json={"session_id": session, "goal_id": goal, "targets": ["claude"]},
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["job"]
+
+    assert await queued_ids() == [first["id"], selected["id"]]
+    assert await claim(holder, command["id"]) is None
+    assert (await claim(holder, selected["id"]))["id"] == selected["id"]
+    assert await claim(rival, selected["id"]) is None
+    assert await queued_ids() == [first["id"]]
+
+    path = f"/api/v1/dispatch/{selected['id']}"
+    assert (await http.post(f"{path}/release", json={"session_id": rival})).status_code == 404
+    assert (await http.get(path)).json()["status"] == "claimed"
+    assert (await http.post(f"{path}/release", json={"session_id": holder})).status_code == 200
+    assert await queued_ids() == [first["id"], selected["id"]]
+    assert (await claim(rival, selected["id"]))["id"] == selected["id"]
+    await http.post(f"{path}/finish", json={"result": "readme title"})
+    assert (await http.get(path)).json() == {
+        "id": selected["id"],
+        "status": "done",
+        "result": "readme title",
+    }

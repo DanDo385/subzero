@@ -630,8 +630,51 @@ class AgentService:
             )
         return timeout_s
 
-    async def claim(self, session_id: UUID, *, targets: list[str]) -> dict[str, Any] | None:
-        """The oldest queued job for any of ``targets`` (plus 'crew'), or None."""
+    async def queued_goals(self) -> list[dict[str, Any]]:
+        """The interactive picker must not miss older goals behind the board's limit."""
+        rows = await self._db.fetch(
+            """
+            SELECT id, goal, home, target, mode, space, worktree, cwd
+              FROM dispatch_jobs WHERE status = 'queued' AND kind = 'goal'
+             ORDER BY created_at, id
+            """
+        )
+        return [_row(row) for row in rows]
+
+    async def goal(self, job_id: UUID) -> dict[str, Any]:
+        row = await self._db.fetchrow(
+            "SELECT id, status, result FROM dispatch_jobs WHERE id = $1 AND kind = 'goal'", job_id
+        )
+        if row is None:
+            raise NotFoundError("No such goal.")
+        return _row(row)
+
+    async def release_goal(self, job_id: UUID, session_id: UUID) -> dict[str, Any]:
+        """Return a selected goal when Firstmate deferred before starting a worker."""
+        async with self._db.transaction() as conn:
+            row = await conn.fetchrow(
+                """
+                UPDATE dispatch_jobs SET status = 'queued', claimed_by = NULL, updated_at = now()
+                 WHERE id = $1 AND status = 'claimed' AND kind = 'goal' AND claimed_by = $2
+                 RETURNING *
+                """,
+                job_id,
+                session_id,
+            )
+            if row is None:
+                raise NotFoundError("This session does not hold that goal.")
+            await conn.execute(
+                "UPDATE agent_sessions SET job_id = NULL WHERE id = $1 AND job_id = $2",
+                session_id,
+                job_id,
+            )
+            await self._event(conn, "job_requeued", session_id, job_id)
+        return _row(row)
+
+    async def claim(
+        self, session_id: UUID, *, targets: list[str], goal_id: UUID | None = None
+    ) -> dict[str, Any] | None:
+        """Claim a selected goal, or the oldest queued job matching a runner's targets."""
         names = sorted({t.lower() for t in targets} | {"crew"})
         async with self._db.transaction() as conn:
             holder = await conn.fetchrow(
@@ -645,15 +688,27 @@ class AgentService:
                     f"This session already holds job {str(holder['job_id'])[:8]}; "
                     "finish it with `subzero done` first."
                 )
-            job = await conn.fetchrow(
-                """
-                SELECT * FROM dispatch_jobs
-                 WHERE status = 'queued' AND target = ANY($1::text[])
-                 ORDER BY (target = 'crew'), created_at
-                 LIMIT 1 FOR UPDATE SKIP LOCKED
-                """,
-                names,
-            )
+            if goal_id is None:
+                job = await conn.fetchrow(
+                    """
+                    SELECT * FROM dispatch_jobs
+                     WHERE status = 'queued' AND target = ANY($1::text[])
+                     ORDER BY (target = 'crew'), created_at
+                     LIMIT 1 FOR UPDATE SKIP LOCKED
+                    """,
+                    names,
+                )
+            else:
+                job = await conn.fetchrow(
+                    """
+                    SELECT * FROM dispatch_jobs
+                     WHERE id = $1 AND status = 'queued' AND kind = 'goal'
+                       AND target = ANY($2::text[])
+                     FOR UPDATE SKIP LOCKED
+                    """,
+                    goal_id,
+                    names,
+                )
             if job is None:
                 return None
             job = await conn.fetchrow(

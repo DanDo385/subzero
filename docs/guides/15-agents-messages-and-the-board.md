@@ -109,8 +109,30 @@ A job is never left hanging. If a session ends before `subzero done`, its job is
 machine went to sleep for good), its job is marked failed the same way, and you can dispatch it
 again.
 
-To feed firstmate, run a small loop on the Hetzner box that claims a job and passes its goal to
-the first mate's herdr pane with `herdr pane send-text <pane> "<goal>"`.
+**Pick a harness and model in Firstmate.** On the machine where the primary Firstmate runs,
+update both the Subzero server and CLI, then run `subzero agent firstmate --install`. This
+registers a check with Firstmate's existing watcher; keep the watcher armed. If another
+runner auto-claims goal jobs from the same queue, stop that runner before testing the picker.
+
+When goals are waiting, Firstmate shows a `tmux … attach` command at its next watcher check.
+Run it in a separate terminal so you can keep using your current session. The picker lists
+job IDs and goals, displays quota when you pick a job, and offers the defaults from
+`config/crew-dispatch.json` or any supported harness and model you enter. `me` claims without
+starting a harness. Confirm before anything is claimed. `q` leaves the current batch queued;
+`r` shows it again. New goals can still be offered after `q`.
+
+Firstmate launches selected workers with its normal permission-bypass adapters (Claude
+requires `bypass`). Ship jobs still use the project's registered delivery and merge policy;
+scout jobs still only report. The project must have a checkout under `~/Code`, an existing
+managed parent under `~/Code/worktrees`, and Firstmate's scratch root must be under
+`~/Code/.scratch`. Goals pinned to an existing workspace can be taken with `me`; the picker
+does not relocate them. Command and session jobs stay with the separate runner below.
+
+To try it, run `subzero dispatch --to crew --home projects/<repo> "Scout only: read the README and report its title"`.
+Select its ID, harness and model, then confirm. The job should leave the waiting list when
+claimed; the worker returns its actual result via `subzero done`, which the picker and board
+show. Queue two goals to check that the second is still offered. To remove the hook, run
+`bin/fm-check-unregister.sh subzero-dispatch` from the Firstmate home.
 
 **Queuing a command (agents:exec).** A chat client holding the `agents:exec` scope can queue one
 command for your machine (`agent_run "uv run pytest -q"` with a `worktree` like

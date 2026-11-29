@@ -39,6 +39,16 @@ are stored through the same canonical writers as imported conversations.
 | `command not found: subzero` | You ran it without `uv run`, or outside the project folder. | `cd ~/subzero`, then `uv run subzero ...`. |
 | `Cannot connect to the Docker daemon` | Docker Desktop isn't running. | Open the Docker Desktop app, wait for it to say *running*, try again. |
 
+## Firstmate dispatch picker
+
+| You see | What to do |
+| --- | --- |
+| No picker notice for a waiting goal | Update the server and CLI, run `subzero agent firstmate --install` in the primary Firstmate home, and make sure the Firstmate watcher is armed. The notice arrives on its slow-check cadence. Stop any automatic runner competing for the same goals. |
+| `Both local Firstmate slots are occupied` | The job has not been claimed. Retry once Firstmate frees a slot, or choose `me`. |
+| `Pre-create the managed worktree parent` | Set up the project's directory under `~/Code/worktrees`, then retry. The picker does not provision that directory. |
+| `Set Firstmate's config/tmp-root` | Point Firstmate to an existing scratch directory under `~/Code/.scratch`. |
+| A goal was claimed but has no result yet | Arrival in a worker is not completion. Check the Firstmate task; if you selected `me`, run `subzero done <full-job-id> --result "<result>"` yourself when finished. |
+
 ## Settings
 
 | You see | What it means | Fix |
