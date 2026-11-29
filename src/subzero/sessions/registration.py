@@ -38,6 +38,12 @@ from subzero.sessions.conversations import LIVE_ID_PREFIX, ConversationStore
 #: firstmate) is a harness, and its provider id is the harness name.
 CHAT_PROVIDERS = frozenset({"chatgpt", "claude", "gemini", "grok", "muse", "codex", "system"})
 
+#: Harness names that are not their own app. Claude Code runs the Claude models
+#: and the Codex CLI is Codex, so their sessions belong to `claude` / `codex` and
+#: the harness name goes in conversations.harness. Without this a chat could be
+#: filed under two provider ids depending on which route registered it.
+HARNESS_PROVIDER = {"claude-code": "claude", "codex-cli": "codex", "grok-cli": "grok"}
+
 #: Where a registration came from. conversations.source has a CHECK with these.
 SOURCES = ("mcp", "ingest", "hook", "watch", "import")
 
@@ -109,7 +115,8 @@ class SessionRegistration:
                 "so Subzero recorded no session for it.",
             }
         known = await self._provider_ids()
-        cleaned = (provider or principal.provider or "").strip().lower()
+        named = (provider or "").strip().lower()
+        cleaned = HARNESS_PROVIDER.get(named, named) or (principal.provider or "").strip().lower()
         if cleaned not in known:
             return {
                 "registered": False,
@@ -119,16 +126,16 @@ class SessionRegistration:
                     "harness id) and the session will be recorded."
                 ),
             }
-        # Only a non-chat provider implies a harness; naming claude as the
-        # harness of a claude.ai chat would double-count the same app.
-        implied = (provider or "").strip().lower() or cleaned
-        harness = implied if implied not in CHAT_PROVIDERS else None
+        # A harness name stays in `harness` even when it maps onto a chat
+        # provider (claude-code is Claude, but not claude.ai). Naming a chat app
+        # as its own harness would double-count the same surface.
+        harness = named if named and named not in CHAT_PROVIDERS else None
         result = await self.register(
             provider=cleaned,
             source=source,
             provider_conversation_id=provider_conversation_id,
             client_session_id=client_session_id,
-            harness=harness if harness in known else None,
+            harness=harness,
             device_id=getattr(principal, "device_id", None),
             title=title,
             model=model,
@@ -137,66 +144,12 @@ class SessionRegistration:
         )
         return {"registered": True, **result}
 
-    async def register_for_caller(
-        self,
-        *,
-        provider: str | None,
-        subject: str,
-        client_session_id: str | None = None,
-        provider_conversation_id: str | None = None,
-        source: str = "mcp",
-        harness: str | None = None,
-        machine: str | None = None,
-        device_id: str | None = None,
-        mode: str | None = None,
-        title: str | None = None,
-        model: str | None = None,
-        parent_conversation_id: Any = None,
-    ) -> dict[str, Any]:
-        """Register the caller's live chat without asking the model to be exact.
-
-        Used by `context_bootstrap` (the one call the instructions make in
-        every chat) and by the hook endpoint. A caller that names its chat
-        gets that id; one that cannot is attached deterministically to its own
-        live session, which is what turns a first tool call into a session row.
-        An unknown provider is reported, not guessed: rows must not be filed
-        under an app the schema does not know.
-        """
-        known = await self._provider_ids()
-        cleaned = (provider or "").strip().lower() or None
-        if cleaned not in known:
-            return {
-                "registered": False,
-                "reason": (
-                    f"provider {cleaned or 'unknown'!r} is not a Subzero app, so no "
-                    "session was created. Pass provider explicitly."
-                ),
-            }
-        try:
-            result = await self.register(
-                provider=cleaned,
-                source=source,
-                provider_conversation_id=provider_conversation_id,
-                client_session_id=client_session_id,
-                harness=harness,
-                machine=machine,
-                device_id=device_id,
-                mode=mode,
-                title=title,
-                model=model,
-                parent_conversation_id=parent_conversation_id,
-                registered_by=subject,
-            )
-        except ValidationError as exc:
-            return {"registered": False, "reason": str(exc)}
-        return {"registered": True, **result}
-
     async def _provider_ids(self) -> frozenset[str]:
         """Read once per instance, like `ingest._known_providers`.
 
         The list changes only through migrations, and a server that applies one
-        restarts, so the cache cannot outlive its truth. It is per-instance, not
-        per-class, because the test suite rebuilds the schema for every test.
+        restarts, so the cache cannot outlive its truth. Per-instance rather than
+        per-class because the test suite rebuilds the schema for every test.
         """
         if self._providers is None:
             rows = await self._db.fetch("SELECT id FROM providers")
@@ -240,6 +193,7 @@ class SessionRegistration:
         # seed. Checked here because an uncaught ForeignKeyViolationError is
         # masked as "Internal error in Subzero" (mcp/errors.py has no FK
         # branch), which is what a firstmate/omp session did before 0027.
+        cleaned_provider = HARNESS_PROVIDER.get(cleaned_provider, cleaned_provider)
         known = await self._provider_ids()
         if cleaned_provider not in known:
             raise ValidationError(
@@ -331,14 +285,18 @@ class SessionRegistration:
         if not external_id:
             return None
         cleaned_harness = (harness or "").strip().lower()
-        if cleaned_harness not in await self._provider_ids():
+        known = await self._provider_ids()
+        canonical = HARNESS_PROVIDER.get(cleaned_harness, cleaned_harness)
+        if canonical not in known:
             return None
         conversation_key = external_id.removeprefix(f"{cleaned_harness}:") or external_id
         try:
             result = await self.register(
-                provider=cleaned_harness,
+                provider=canonical,
                 source="hook",
                 provider_conversation_id=conversation_key,
+                # The harness keeps its own name even when it maps onto a chat
+                # provider: claude-code and claude.ai are different surfaces.
                 harness=cleaned_harness,
                 machine=machine,
                 device_id=device_id,

@@ -44,13 +44,15 @@ CREATE INDEX IF NOT EXISTS conversations_attach_idx
 -- Harnesses are providers too now that they own conversation rows. Add every
 -- id a registration route can name here; the FK rejects anything else, and
 -- `ingest._provider_exists` caches the list per process.
+-- Only harnesses that are their own app get a row. Claude Code and the Codex
+-- CLI are not new apps: sessions/registration.py maps those harness names onto
+-- the existing `claude` and `codex` provider ids and records the harness
+-- separately, so one chat cannot be filed under two ids.
 INSERT INTO providers (id, name) VALUES
     ('pi', 'Pi'),
     ('omp', 'omp'),
     ('opencode', 'OpenCode'),
     ('cursor', 'Cursor'),
     ('agy', 'Antigravity'),
-    ('firstmate', 'Firstmate'),
-    ('claude-code', 'Claude Code'),
-    ('codex-cli', 'Codex CLI')
+    ('firstmate', 'Firstmate')
 ON CONFLICT (id) DO NOTHING;

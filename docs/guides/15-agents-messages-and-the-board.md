@@ -63,9 +63,9 @@ Each harness keeps its hooks in its own file and shape, and `--target` writes th
 | OpenCode | `plugins/subzero-session.js` | created | none: OpenCode takes a JS plugin, not a command hook |
 
 Muse's native hooks exist in its binary but its own docs say a primary session has no usable
-turn-end surface, and plugins need an experimental flag, so muse is captured by the history
-watcher instead ([§10](#10-keep-it-current-without-a-model)). Mobile apps cannot run any of
-this; see [guide 12](12-daily-use.md) for the export-import route.
+turn-end surface, and plugins need an experimental flag, so muse is left to the history watcher
+and the browser extension. Mobile apps cannot run any of this; the phone routes through the
+connector and the export import in [guide 12](12-daily-use.md).
 
 What each hook does:
 
