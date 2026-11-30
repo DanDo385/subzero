@@ -22,8 +22,9 @@ After the first few saves, you don't need to manage anything. The apps:
 - **Save decisions and facts** at the end of a useful conversation. They bundle everything worth
   keeping into one save, without duplicates.
 - **Track next steps.** When a conversation produces a concrete next step for a project, it is
-  saved as an open task on that project. Shopping lists, errands and personal todos are not
-  Subzero's: those live in your own apps, through those apps' own connectors.
+  saved as an open task on that project; a standalone todo has no project. Any app you grant
+  `tasks:read`/`tasks:write` can run the same list through `task_list`, `task_add` and
+  `task_update`. Shopping lists and errands are not Subzero's: those live in your own apps.
 - **Preserve files they create.** Charts, documents, code: if an app makes something useful, you can
   ask it to save the file itself, not just mention that it existed.
 

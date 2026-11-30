@@ -191,9 +191,27 @@ def _capture_artifact(state: State, payload: Any) -> None:
             state.values["artifact"] = artifact["id"]
 
 
+def _task_status(expected: str) -> Callable[[Any], str]:
+    def check(payload: Any) -> str:
+        _expect(isinstance(payload, dict), "expected an object")
+        task = payload.get("task")
+        _expect(isinstance(task, dict), "no task in the result")
+        _expect(task.get("status") == expected, f"status is {task.get('status')!r}")
+        return f"task {task.get('id')} {expected}"
+
+    return check
+
+
 def _capture_project(state: State, payload: Any) -> None:
     if isinstance(payload, dict) and payload.get("slug"):
         state.values["project"] = payload["slug"]
+
+
+def _capture_task(state: State, payload: Any) -> None:
+    if isinstance(payload, dict):
+        task = payload.get("task")
+        if isinstance(task, dict) and task.get("id"):
+            state.values["task"] = task["id"]
 
 
 def _capture_memory(state: State, payload: Any) -> None:
@@ -349,6 +367,26 @@ def plan(marker: str) -> list[Step]:
             lambda state: {"project": state.values["project"], "status": "paused"},
             requires=("project",),
         ),
+        # ------------------------------------------------------------ tasks
+        Step(
+            "task_add",
+            WRITE,
+            _object("task", "created"),
+            lambda state: {
+                "text": f"{state.marker} todo",
+                "priority": 1,
+                "notes": "Created by subzero smoke.",
+            },
+            capture=_capture_task,
+        ),
+        Step("task_list", READ, _list, {"limit": 5}),
+        Step(
+            "task_update",
+            WRITE,
+            _task_status("done"),
+            lambda state: {"task_id": state.values["task"], "status": "done"},
+            requires=("task",),
+        ),
         # ---------------------------------------------------- inbox and notes
         # Three items, because the three ways out of the review queue each
         # need an open question of their own.
@@ -366,6 +404,7 @@ def plan(marker: str) -> list[Step]:
             ),
             label="inbox_add (approve item)",
         ),
+        # ---------------------------------------------------- inbox and notes
         Step(
             "inbox_add",
             WRITE,
@@ -378,6 +417,7 @@ def plan(marker: str) -> list[Step]:
             capture=lambda state, payload: state.values.update(review_dismiss=payload["review_id"]),
             label="inbox_add (dismiss item)",
         ),
+        # ---------------------------------------------------- inbox and notes
         Step(
             "inbox_add",
             WRITE,

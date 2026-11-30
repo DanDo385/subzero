@@ -238,6 +238,18 @@ files review items for them; it never edits.
 | `project_update` | Change status, goals, or description. Omitted fields stay as they are. |
 | `project_event_add` | Append one line to the project's log. An identical line is not repeated. |
 
+### Tasks (3)
+
+The same `tasks` rows a checkpoint writes, exposed directly so an app other
+than Obsidian can run your todo list. A task with no project is a standalone
+todo; shopping lists and errands still belong in their own apps.
+
+| Tool | What it does |
+| --- | --- |
+| `task_list` | Open, blocked, done or dropped tasks, optionally by project or home. Open first, then priority and due date. |
+| `task_add` | Add one task, with an optional project, home, priority, due date and notes. Same text in the same project is not duplicated. |
+| `task_update` | Complete, reopen, retitle, reprioritise, reschedule or move one task. `dropped` retires it without deleting the row. |
+
 Vault notes are not written by the chat apps. They come from memory-lab
 triage: `subzero memory-lab recover` and `subzero memory-lab extract`
 ([guide 17](17-memory-lab.md)). Each note has one home: `projects/{slug}`,

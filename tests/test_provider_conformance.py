@@ -32,6 +32,7 @@ from subzero.mcp import (
     tools_projects,
     tools_review,
     tools_sessions,
+    tools_tasks,
 )
 from subzero.mcp.compact import dump
 from subzero.models import ContextItem, ContextPackage, Provenance_
@@ -67,6 +68,7 @@ def _server() -> FastMCP:
     tools_notes.register(mcp, audit=stub, notes=stub, settings=stub, sync_queue=stub)
     tools_sessions.register(mcp, audit=stub, sessions=stub)
     tools_projects.register(mcp, audit=stub, projects=stub)
+    tools_tasks.register(mcp, audit=stub, projects=stub, tasks=stub)
     tools_artifacts.register(
         mcp,
         artifacts=stub,
@@ -123,6 +125,9 @@ def test_every_provider_sees_the_same_tools(tools: list[Any]) -> None:
         "inbox_add",
         "note_patch",
         "project_list",
+        "task_list",
+        "task_add",
+        "task_update",
         "artifact_save_text",
         "review_list",
         "dispatch",

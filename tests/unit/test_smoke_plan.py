@@ -24,6 +24,7 @@ DUMMY_VALUES = {
     "memory": "00000000-0000-4000-8000-000000000001",
     "session": "00000000-0000-4000-8000-000000000002",
     "project": "smoke-project",
+    "task": "00000000-0000-4000-8000-00000000000b",
     "artifact": "00000000-0000-4000-8000-000000000003",
     "note_reclassify": "00000000-0000-4000-8000-000000000004",
     "review_approve": "00000000-0000-4000-8000-000000000005",
@@ -50,6 +51,13 @@ def test_plan_covers_every_registered_tool() -> None:
     assert offered == planned, (
         f"no smoke step for: {sorted(offered - planned)}; "
         f"step for an unregistered tool: {sorted(planned - offered)}"
+    )
+
+
+def test_plan_has_no_accidental_duplicate_steps() -> None:
+    names = [step.name for step in plan("smoke-test")]
+    assert len(names) == len(set(names)), (
+        "each tool may have several steps only when every one has its own label"
     )
 
 

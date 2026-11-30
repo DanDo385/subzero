@@ -17,6 +17,7 @@ from subzero.mcp import (
     tools_projects,
     tools_review,
     tools_sessions,
+    tools_tasks,
 )
 from subzero.services import Services
 
@@ -48,6 +49,7 @@ def register_all(mcp: FastMCP, s: Services) -> None:
     )
     tools_sessions.register(mcp, audit=s.audit, sessions=s.sessions)
     tools_projects.register(mcp, audit=s.audit, projects=s.projects)
+    tools_tasks.register(mcp, audit=s.audit, projects=s.projects, tasks=s.tasks)
     tools_artifacts.register(
         mcp,
         artifacts=s.artifacts,

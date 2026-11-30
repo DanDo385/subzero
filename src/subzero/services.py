@@ -40,6 +40,7 @@ from subzero.sessions.service import SessionService
 from subzero.status import StatusService
 from subzero.storage import build_object_store
 from subzero.storage.base import ObjectStore
+from subzero.tasks import TaskService
 from subzero.wiki.service import WikiService
 
 if TYPE_CHECKING:
@@ -55,6 +56,7 @@ class Services:
     embeddings: EmbeddingService
     audit: AuditService
     projects: ProjectService
+    tasks: TaskService
     memories: MemoryService
     notes: NoteService
     artifacts: ArtifactService
@@ -104,6 +106,7 @@ def build_services(
 
     audit = AuditService(db)
     projects = ProjectService(db)
+    tasks = TaskService(db)
     memories = MemoryService(db, embeddings, settings)
     notes = NoteService(db, embeddings)
     artifacts = ArtifactService(db, store, settings)
@@ -165,6 +168,7 @@ def build_services(
         embeddings=embeddings,
         audit=audit,
         projects=projects,
+        tasks=tasks,
         memories=memories,
         notes=notes,
         artifacts=artifacts,

@@ -246,9 +246,10 @@ are old enough. Active, pinned, and unknown runs stay.
   the device token. Hooks must never fail the harness.
 - Lists are not Subzero state. Do not add list tools, list tables, or list
   instructions; the `lists` and `list_items` tables were exported with
-  `subzero export-lists` and dropped in migration 0020. Project next steps
-  are `tasks` rows (`src/subzero/tasks.py`); shopping lists and errands live
-  in the user's own apps.
+  `subzero export-lists` and dropped in migration 0020. Project next steps and
+  standalone todos are `tasks` rows (`src/subzero/tasks.py`), read and written
+  by the `task_*` tools for an app other than Obsidian. Shopping lists and
+  errands live in the user's own apps.
 
 **Herdr and the browser.** Herdr commands run in the terminal. The browser
 extension captures chats and can open a bridge session with a CLI
