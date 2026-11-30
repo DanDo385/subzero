@@ -707,7 +707,9 @@ async def run_smoke(
                 for index, step in enumerate(steps):
                     if index and delay:
                         await asyncio.sleep(delay)
-                    outcome = await _run_step(step, state, client, http, enabled)
+                    outcome = await _run_step(
+                        step, state, client, http, enabled, set(report.offered)
+                    )
                     report.outcomes.append(outcome)
                     _echo_outcome(outcome, echo)
     except Exception as exc:  # connection, auth or protocol failure: one line, no traceback
@@ -734,9 +736,12 @@ async def _run_step(
     client: Client,
     http: httpx.AsyncClient,
     enabled: set[Tier],
+    offered: set[str],
 ) -> Outcome:
     if step.tier not in enabled:
         return Outcome(step, "skipped", f"{step.tier} tier not enabled")
+    if step.tool not in offered:
+        return Outcome(step, "skipped", "not offered to this client (scope or version)")
     missing = [key for key in step.requires if key not in state.values]
     if missing:
         return Outcome(step, "skipped", f"needs {', '.join(missing)} from an earlier step")

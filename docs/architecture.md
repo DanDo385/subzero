@@ -759,6 +759,15 @@ traceback logged under that id. No SQL, path or connection detail reaches the
 client. Each failure is one `tool failed` log line, and the HTTP request line
 carries `tool_failures`, because the HTTP status of a failed tool call is 200.
 
+### Which tools are used
+
+`usage.ToolUsageMiddleware` sits innermost and writes one `mcp_tool_calls` row
+per call: tool name, ok or error, duration, principal and client. Arguments and
+results are never recorded. The write is capped at half a second and swallowed,
+so telemetry cannot fail a tool. `subzero usage` aggregates the window against
+the tool surface this code registers; a registered tool nobody called is the
+evidence for retiring it, rather than guessing from the source.
+
 ---
 
 ## Privacy

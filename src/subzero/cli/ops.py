@@ -10,6 +10,7 @@ from pathlib import Path
 import click
 
 from subzero import smoke as smoke_test
+from subzero import usage as usage_report
 from subzero.cli.app import _configure_cli_logging, main
 from subzero.config import get_settings, legacy_env_names
 from subzero.db.migrate import apply_migrations, migration_status
@@ -470,3 +471,57 @@ def smoke(
         click.echo(smoke_test.summary_json(report))
     if not report.ok:
         raise SystemExit(1)
+
+
+@main.command()
+@click.option(
+    "--days",
+    type=int,
+    default=30,
+    show_default=True,
+    help="Window in days; 0 means all time.",
+)
+@click.option("--unused-only", is_flag=True, help="Only list registered tools never called.")
+@click.option("--json", "as_json", is_flag=True, help="Print the report as JSON.")
+def usage(days: int, unused_only: bool, as_json: bool) -> None:
+    """Which MCP tools were called, and which nobody ever calls.
+
+    Reads the server's own call log (tool name, outcome, time) and compares it
+    with the tool surface this code registers. Tools that were never called in
+    the window are the candidates for retirement.
+    """
+    settings = get_settings()
+    _configure_cli_logging(settings)
+
+    async def run() -> None:
+        db = await Database.connect(settings)
+        try:
+            report = await usage_report.collect(db, days=days)
+        finally:
+            await db.close()
+
+        if as_json:
+            click.echo(json.dumps(usage_report.as_json(report), indent=2))
+            return
+
+        window = f"last {report.days} days" if report.days else "all time"
+        click.secho(
+            f"Tool usage, {window}: {report.total_calls} calls across {report.used} tool(s).",
+            bold=True,
+        )
+        if report.stats and not unused_only:
+            click.echo(f"  {'calls':>6}  {'errors':>6}  {'last called':<12}  tool")
+            for stat in report.stats:
+                click.echo(
+                    f"  {stat.calls:>6}  {stat.errors:>6}  "
+                    f"{usage_report.when(stat.last_called):<12}  {stat.tool}"
+                )
+        if report.unused:
+            click.echo()
+            click.secho(f"Never called ({len(report.unused)}):", bold=True)
+            for name in report.unused:
+                click.echo(f"  {name}")
+        elif not report.stats:
+            click.secho("No tool calls recorded in this window.", fg="yellow")
+
+    asyncio.run(run())

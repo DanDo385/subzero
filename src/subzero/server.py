@@ -59,6 +59,7 @@ from subzero.request_context import close_record, open_record
 from subzero.services import Services, build_services
 from subzero.storage import build_object_store
 from subzero.storage.local import LocalObjectStore
+from subzero.usage import ToolUsageMiddleware
 
 logger = get_logger(__name__)
 
@@ -125,6 +126,9 @@ def build_mcp(settings: Settings, services: Services) -> FastMCP:
             # Inside the rate limit: turns tool exceptions into messages a
             # client can act on (see subzero.mcp.errors).
             ReadableErrorsMiddleware(expose_details=not settings.is_prod),
+            # Innermost: counts every call (name, outcome, duration) for
+            # `subzero usage`. Arguments and results are never recorded.
+            ToolUsageMiddleware(db=services.db),
         ],
         # Tool results are data, not secrets to leak in a traceback. Anything
         # ReadableErrorsMiddleware does not translate stays masked.
