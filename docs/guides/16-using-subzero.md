@@ -366,6 +366,7 @@ step 1). Run them from the project folder.
 | Command | What you get |
 | --- | --- |
 | `uv run subzero check` | Config, database, migrations, storage, and the classifier. |
+| `uv run subzero smoke https://<your-address>/mcp --oauth` | Calls every tool once and reports pass, fail or skip per tool. `--read-only` calls none of the write tools. |
 | `uv run subzero migrate --status` | Which migrations are applied and which are pending. It does not write. |
 | `subzero agents` | Running sessions, open jobs, messages for you. |
 | `subzero inbox` | Messages addressed to you. |

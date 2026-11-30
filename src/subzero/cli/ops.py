@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
 
 import click
 
+from subzero import smoke as smoke_test
 from subzero.cli.app import _configure_cli_logging, main
 from subzero.config import get_settings, legacy_env_names
 from subzero.db.migrate import apply_migrations, migration_status
@@ -389,3 +391,82 @@ def probe(url: str, token: str | None, protocol_version: str, no_oauth: bool) ->
         click.secho(f"{len(report.failures)} of {report.checks} checks failed.", fg="red")
         raise SystemExit(1)
     click.secho(f"All {report.checks} checks passed.", fg="green", bold=True)
+
+
+@main.command()
+@click.argument("url")
+@click.option(
+    "--token",
+    envvar="SUBZERO_SMOKE_TOKEN",
+    default=None,
+    help="Bearer token for the calls. Also read from SUBZERO_SMOKE_TOKEN, then "
+    "SUBZERO_PROBE_TOKEN. Without one the server must allow anonymous calls.",
+)
+@click.option(
+    "--oauth",
+    is_flag=True,
+    help="Sign in through the browser the way the apps do, instead of a bearer token.",
+)
+@click.option("--read-only", is_flag=True, help="Call only the read tier.")
+@click.option(
+    "--exec",
+    "include_exec",
+    is_flag=True,
+    help="Also queue jobs and run one shell command on the Mac (agents:exec and cli:run).",
+)
+@click.option(
+    "--timeout",
+    type=float,
+    default=60.0,
+    show_default=True,
+    help="Seconds a single call may take.",
+)
+@click.option(
+    "--delay",
+    type=float,
+    default=0.2,
+    show_default=True,
+    help="Seconds between calls, to stay under the server's rate limit.",
+)
+@click.option("--json", "as_json", is_flag=True, help="Print a JSON summary at the end.")
+def smoke(
+    url: str,
+    token: str | None,
+    oauth: bool,
+    read_only: bool,
+    include_exec: bool,
+    timeout: float,
+    delay: float,
+    as_json: bool,
+) -> None:
+    """Call every MCP tool against a running server and report pass/fail.
+
+    URL is the MCP endpoint, for example https://<your-host>/mcp. The write
+    tier creates rows and files whose names start with one marker and leaves
+    them there; the exec tier is opt-in and never runs without --exec. The
+    email tool only drafts (dry_run), nothing is sent.
+    """
+    token = token or os.environ.get("SUBZERO_PROBE_TOKEN")
+    if oauth and token:
+        raise click.ClickException("Pass --oauth or --token, not both.")
+    tiers = {smoke_test.READ}
+    if not read_only:
+        tiers.add(smoke_test.WRITE)
+    if include_exec:
+        tiers.add(smoke_test.EXEC)
+
+    report = smoke_test.run(
+        url,
+        token=token,
+        tiers=[
+            tier for tier in (smoke_test.READ, smoke_test.WRITE, smoke_test.EXEC) if tier in tiers
+        ],
+        timeout=timeout,
+        oauth=oauth,
+        delay=delay,
+        echo=click.echo,
+    )
+    if as_json:
+        click.echo(smoke_test.summary_json(report))
+    if not report.ok:
+        raise SystemExit(1)

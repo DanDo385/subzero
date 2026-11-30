@@ -21,6 +21,23 @@ uv run subzero probe https://<your-address>/mcp
 the apps can find the sign-in page and register themselves. If a line starts with `FAIL`, it says
 which step broke; fix that before connecting any app.
 
+The probe checks the handshake and two read-only calls. To call **every** tool once, run the smoke
+test:
+
+```bash
+uv run subzero smoke https://<your-address>/mcp --oauth
+```
+
+`--oauth` opens the same sign-in window the apps use. On a server with `SUBZERO_AUTH_MODE=static`,
+pass `--token` instead (or set `SUBZERO_SMOKE_TOKEN`). It prints one `PASS`, `FAIL` or `SKIP` line per
+call, named after the tool, and exits non-zero on a failure. `SKIP` for a write tool normally means
+that client's token has read-only scopes.
+
+The write calls create rows and files whose names start with one `smoke-...` marker, and they stay:
+Subzero deliberately has no delete tool. Add `--read-only` to only read, or `--exec` on the Mac that
+runs your agents to also queue jobs and run one `pwd`; nothing is ever emailed (the email tool only
+drafts with `dry_run`).
+
 ## The custom instruction (same for every app)
 
 Copy the three-line [Subzero pre-prompt](../../instructions/shared.md) into each
