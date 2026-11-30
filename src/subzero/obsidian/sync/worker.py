@@ -9,6 +9,8 @@ import asyncio
 import json
 import os
 import signal
+import time
+from datetime import datetime
 from typing import Any
 
 import httpx
@@ -40,6 +42,9 @@ class ObsidianSyncWorker:
         #: from disk, because a fresh process with an empty map sees no edit.
         self._written: dict[str, str] = self._load_written()
         self._dirty = False
+        #: Monotonic time of the last recorded cycle, to keep a busy queue from
+        #: writing one session summary per batch.
+        self._last_checkpoint = 0.0
 
     def _load_written(self) -> dict[str, str]:
         path = self._settings.state_file
@@ -151,7 +156,46 @@ class ObsidianSyncWorker:
                 await self._handle(job)
         finally:
             self._save_written()
+        if lease.jobs and self._settings.checkpoint and self._checkpoint_due():
+            await self.checkpoint_cycle(lease)
         return lease
+
+    def _checkpoint_due(self) -> bool:
+        gap = max(0, self._settings.checkpoint_minutes) * 60
+        return gap == 0 or time.monotonic() - self._last_checkpoint >= gap
+
+    async def checkpoint_cycle(self, lease: Lease) -> None:
+        """One session-history entry per cycle, at most every N minutes.
+
+        The summary names the files, because "the vault synced" without what
+        changed is not context. Failure is logged and dropped: a sync that
+        wrote files is done even if its report did not land.
+        """
+        paths = [str(job.get("vault_path") or "?") for job in lease.jobs]
+        stamp = datetime.now().astimezone()
+        shown = ", ".join(paths[:20])
+        if len(paths) > 20:
+            shown += f", and {len(paths) - 20} more"
+        payload = {
+            "title": f"Vault sync {stamp:%Y-%m-%d %H:%M}",
+            "summary": (
+                f"obsidian-sync wrote {len(paths)} file(s) on "
+                f"{self._settings.worker_id} at {stamp:%Y-%m-%d %H:%M %Z}: {shown}."
+            ),
+            "home": "setup/obsidian-sync",
+            "concepts": ["obsidian-sync"],
+            "cycle_id": f"{self._settings.worker_id}:{stamp:%Y-%m-%d}",
+            "model": "obsidian-sync",
+        }
+        try:
+            await self._client.checkpoint(payload)
+        except httpx.HTTPError as exc:
+            logger.warning(
+                "could not record sync cycle in session history", extra={"error": str(exc)}
+            )
+            return
+        self._last_checkpoint = time.monotonic()
+        logger.info("recorded sync cycle in session history", extra={"files": len(paths)})
 
     async def _handle(self, job: dict[str, Any]) -> None:
         job_id = str(job["id"])

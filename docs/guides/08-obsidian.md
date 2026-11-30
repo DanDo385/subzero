@@ -60,6 +60,13 @@ To see what it *would* write without writing anything: `uv run obsidian-sync run
 To verify the vault location and server credential without leasing any queued work:
 `uv run obsidian-sync check`. It reports `server: reachable and credential accepted` on success.
 
+Add `--checkpoint` to the command to also record each non-empty sync in Subzero's **session
+history**: one summary naming the files it wrote, filed as `setup/obsidian-sync`. Any chat on any
+machine that calls `context_bootstrap` then sees that the vault was synced, and what changed, without
+opening the vault. The installed Mac and Linux helpers already pass it. While the worker loops, it
+records at most one summary per 15 minutes; a timer that runs occasionally can use
+`--checkpoint-minutes 0` to record each run.
+
 ## Step 3: Keep it running in the background
 
 **Mac:**

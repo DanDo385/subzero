@@ -19,9 +19,9 @@ if [[ -z "$ENV_FILE" && -f deploy/worker.env.op ]]; then ENV_FILE=deploy/worker.
 
 if [[ -n "$ENV_FILE" ]]; then
   command -v op >/dev/null || { echo "$ENV_FILE needs the 1Password CLI (op)." >&2; exit 1; }
-  COMMAND="exec op run --env-file=$ENV_FILE -- .venv/bin/obsidian-sync run"
+  COMMAND="exec op run --env-file=$ENV_FILE -- .venv/bin/obsidian-sync run --checkpoint"
 elif [[ -f .env.local || -f .env ]]; then
-  COMMAND="exec .venv/bin/obsidian-sync run"
+  COMMAND="exec .venv/bin/obsidian-sync run --checkpoint"
 else
   echo "No settings found. Run: uv run subzero init" >&2
   exit 1

@@ -599,6 +599,11 @@ def _build_routes(settings: Settings, services: Services, mcp_app: Any) -> list[
             request, settings=settings, notes=services.notes, sync_queue=services.sync_queue
         )
 
+    async def checkpoint(request: Request) -> Response:
+        return await worker_api.checkpoint_cycle(
+            request, settings=settings, sessions=services.sessions
+        )
+
     return [
         Route("/", root, methods=["GET"]),
         Route("/healthz", healthz, methods=["GET"]),
@@ -606,6 +611,7 @@ def _build_routes(settings: Settings, services: Services, mcp_app: Any) -> list[
         Route("/worker/jobs/lease", worker_route(lease), methods=["POST"]),
         Route("/worker/jobs/ack", worker_route(ack), methods=["POST"]),
         Route("/worker/edits", worker_route(edits), methods=["POST"]),
+        Route("/worker/checkpoint", worker_route(checkpoint), methods=["POST"]),
         Route("/artifacts/download", local_download, methods=["GET"]),
         Route("/artifacts/upload", local_upload, methods=["PUT", "POST"]),
         *build_ingest_routes(

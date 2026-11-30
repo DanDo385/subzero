@@ -17,9 +17,12 @@ from uuid import UUID
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from subzero.auth.principal import Principal
 from subzero.config import Settings
 from subzero.db.pool import Database
+from subzero.errors import SubzeroError
 from subzero.logging_setup import get_logger
+from subzero.models import CheckpointFact, CheckpointTask
 from subzero.notes.service import NoteService
 from subzero.obsidian.queue import SyncQueue
 from subzero.obsidian.render import (
@@ -27,6 +30,7 @@ from subzero.obsidian.render import (
     render_moc,
     render_note,
 )
+from subzero.sessions.service import SessionService
 from subzero.storage.base import ObjectStore
 from subzero.wiki.service import SECTION_TITLES, moc_render_input, note_graph
 
@@ -269,3 +273,60 @@ async def push_edits(
             applied.append({"vault_path": edit.get("vault_path"), "error": str(exc)})
 
     return JSONResponse({"applied": applied})
+
+
+def _short_list(raw: Any, *, limit: int, length: int = 500) -> list[str]:
+    if not isinstance(raw, list):
+        return []
+    out: list[str] = []
+    for item in raw[:limit]:
+        text = str(item).strip()
+        if text:
+            out.append(text[:length])
+    return out
+
+
+async def checkpoint_cycle(
+    request: Request, *, settings: Settings, sessions: SessionService
+) -> Response:
+    """Record one completed sync or import cycle in session history.
+
+    The worker already holds the shared key; this is the one write it needs
+    beyond vault files. The checkpoint is what a chat on another machine sees
+    through context_bootstrap, so a timed job leaves a trace there too.
+    """
+    if not authorize(request, settings):
+        return _unauthorized()
+    body = _json_body(await request.body())
+    title = str(body.get("title") or "").strip()[:200]
+    summary = str(body.get("summary") or "").strip()[:4000]
+    if not title or not summary:
+        return JSONResponse({"error": "title and summary are required"}, status_code=422)
+
+    home = str(body.get("home") or "").strip() or None
+    cycle_id = str(body.get("cycle_id") or "").strip()[:200] or None
+    try:
+        result = await sessions.checkpoint(
+            provider="system",
+            principal=Principal(subject="worker", provider="system"),
+            provider_conversation_id=f"worker-cycle:{cycle_id}" if cycle_id else None,
+            title=title,
+            summary=summary,
+            facts=[
+                CheckpointFact(content=text) for text in _short_list(body.get("facts"), limit=20)
+            ],
+            tasks=[CheckpointTask(text=text) for text in _short_list(body.get("tasks"), limit=20)],
+            home=home,
+            concepts=_short_list(body.get("concepts"), limit=20, length=80) or None,
+            model=str(body.get("model") or "").strip()[:100] or None,
+        )
+    except SubzeroError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=422)
+    return JSONResponse(
+        {
+            "conversation_id": str(result.conversation_id),
+            "session_summary_id": (
+                str(result.session_summary_id) if result.session_summary_id else None
+            ),
+        }
+    )

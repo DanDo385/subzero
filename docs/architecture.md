@@ -639,6 +639,13 @@ paths, NUL and control characters, reserved device names, dotfiles and
 dot-directories (so nothing can write `.obsidian/` or `.git/`), symlinks
 anywhere along the path, unknown roots, and unknown file extensions.
 
+The same worker records each non-empty cycle as a session checkpoint
+(`POST /worker/checkpoint`, shared key): title, the files it wrote, home
+`setup/obsidian-sync`. It is written with `provider=system` and appears in
+`context_bootstrap` and `session_recent` on every machine, so the iMac sees
+what the Mac synced. Recording is throttled (15 minutes while looping), and a
+failure is logged without failing a sync whose files were written.
+
 `sync_status` reports the queue and the worker's last activity, so a model can
 answer "did that reach my vault" honestly rather than assuming.
 

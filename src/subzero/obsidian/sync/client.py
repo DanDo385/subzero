@@ -74,6 +74,12 @@ class SyncClient:
         response.raise_for_status()
         return response.json()
 
+    async def checkpoint(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Record this cycle in session history, so other machines see it."""
+        response = await self._client.post("/worker/checkpoint", json=payload)
+        response.raise_for_status()
+        return response.json()
+
     async def download(self, url: str) -> bytes:
         # Signed URLs point at object storage, not at our API, so this uses a
         # bare client with no worker credential attached.

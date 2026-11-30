@@ -24,7 +24,26 @@ def main(ctx: click.Context) -> None:
 @click.option("--api-url", default=None)
 @click.option("--dry-run", is_flag=True, help="Report what would be written, write nothing.")
 @click.option("--once", is_flag=True, help="Process the current queue and exit.")
-def run(vault: Path | None, api_url: str | None, dry_run: bool, once: bool) -> None:
+@click.option(
+    "--checkpoint/--no-checkpoint",
+    default=False,
+    help="Record each non-empty cycle in Subzero's session history.",
+)
+@click.option(
+    "--checkpoint-minutes",
+    type=int,
+    default=15,
+    show_default=True,
+    help="Minimum gap between checkpoints; 0 records every non-empty cycle.",
+)
+def run(
+    vault: Path | None,
+    api_url: str | None,
+    dry_run: bool,
+    once: bool,
+    checkpoint: bool,
+    checkpoint_minutes: int,
+) -> None:
     """Start the worker."""
     settings = WorkerSettings()
     if vault:
@@ -33,6 +52,8 @@ def run(vault: Path | None, api_url: str | None, dry_run: bool, once: bool) -> N
         settings.api_url = api_url
     if dry_run:
         settings.dry_run = True
+    settings.checkpoint = checkpoint
+    settings.checkpoint_minutes = checkpoint_minutes
 
     if not settings.api_key.get_secret_value():
         raise click.ClickException(

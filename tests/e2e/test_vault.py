@@ -62,3 +62,42 @@ async def test_sync_status_over_mcp(mcp_client) -> None:
     payload = report.data if isinstance(report.data, dict) else report.data.model_dump()
     assert "by_status" in payload
     assert "note" in payload
+
+
+async def test_worker_cycle_lands_in_session_history(
+    services, worker_client: httpx.AsyncClient
+) -> None:
+    report = await worker_client.post(
+        "/worker/checkpoint",
+        json={
+            "title": "Vault sync 2026-11-29 09:00",
+            "summary": "obsidian-sync wrote 2 file(s): 20-Projects/a.md, 20-Projects/b.md.",
+            "home": "setup/obsidian-sync",
+            "concepts": ["obsidian-sync"],
+            "cycle_id": "e2e-worker:2026-11-29",
+        },
+    )
+    assert report.status_code == 200
+    conversation_id = report.json()["conversation_id"]
+
+    row = await services.db.fetchrow(
+        "SELECT provider, title FROM conversations WHERE id = $1::uuid", conversation_id
+    )
+    assert row["provider"] == "system"
+    assert row["title"] == "Vault sync 2026-11-29 09:00"
+    assert (
+        await services.db.fetchval(
+            "SELECT count(*) FROM session_summaries WHERE conversation_id = $1::uuid",
+            conversation_id,
+        )
+        == 1
+    )
+
+
+async def test_worker_checkpoint_refuses_without_the_key(
+    http_client: httpx.AsyncClient,
+) -> None:
+    response = await http_client.post(
+        "/worker/checkpoint", json={"title": "x", "summary": "y"}
+    )
+    assert response.status_code == 401

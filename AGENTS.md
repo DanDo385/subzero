@@ -119,7 +119,9 @@ never through caller bookkeeping. Preserve both properties when changing it.
 **The cloud never reaches the Mac.** `obsidian/queue.py` only enqueues jobs (validated path,
 rendered content, `expected_sha256`); `subzero/obsidian/sync/` (the `obsidian-sync` command) polls `/worker/*` outbound with a shared
 key, **re-validates the path itself**, compares hashes and acks `done` or `conflict`. The worker
-does not trust the server — keep the second validation. Vault paths are rejected by both layers
+does not trust the server — keep the second validation. After a non-empty cycle it also posts
+`/worker/checkpoint` (same shared key) to record what it wrote as a `provider=system` session
+checkpoint, which is how another machine sees the sync in `context_bootstrap`. Vault paths are rejected by both layers
 (`obsidian/paths.py`): traversal, absolute paths, dotfiles, symlinks, unknown roots or extensions.
 
 **Artifacts.** Object keys are generated only by `artifacts/keys.py` from structured inputs; no model

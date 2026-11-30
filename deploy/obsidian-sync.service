@@ -5,7 +5,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=%h/.local/bin/uv run obsidian-sync run
+ExecStart=%h/.local/bin/uv run obsidian-sync run --checkpoint
 WorkingDirectory=%h/subzero
 Restart=on-failure
 RestartSec=60

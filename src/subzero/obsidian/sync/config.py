@@ -42,6 +42,13 @@ class WorkerSettings(BaseSettings):
     max_poll_interval_seconds: float = 300.0
     batch_size: int = 10
 
+    #: Record each non-empty cycle in Subzero's session history, so a chat on
+    #: another machine can see that the vault was synced and what changed.
+    checkpoint: bool = False
+    #: Minimum gap between checkpoints while the worker loops. 0 records every
+    #: non-empty cycle and is only sensible for a timer that runs occasionally.
+    checkpoint_minutes: int = 15
+
     #: Push human edits from the vault back to the canonical store.
     watch_for_edits: bool = True
     #: Roots the worker will write inside. Must match the server's config;
