@@ -51,6 +51,34 @@
       <div class="panel p-4"><div class="text-3xl font-black">0</div><div class="opacity-70">unconfirmed financial or shell actions</div></div>
     </div>
   </section>
+  <section class="panel p-6 md:p-8 mb-8" data-lavish-revision="r2">
+    <div class="eyebrow">Revision 2 · feedback applied</div>
+    <h2 class="text-3xl font-bold mt-2">Browser/mobile reliability is a design constraint, not a test afterthought.</h2>
+    <p class="mt-3 opacity-80">Subzero's weak point is instructive: a chat app in a browser or on mobile talks to a cloud MCP endpoint, while the command the user wants — even <code>whoami</code> on the mbp — has to happen on a private machine. Any design that quietly assumes those are the same place will fail in exactly the way already observed.</p>
+    <div class="grid md:grid-cols-2 gap-5 mt-5">
+      <div>
+        <h3 class="font-bold">Why it breaks today</h3>
+        <ul class="list-disc ml-5 mt-2 tight opacity-85">
+          <li>The app cloud cannot reach a tailnet-only mbp. If the chat is connected to a cloud/Vercel MCP server, a local-runner tool can only answer “this process is not the Mac runner”.</li>
+          <li>If the chat is connected to the mbp through Funnel, everything depends on the mbp being awake and online.</li>
+          <li>Scope filtering hides tools, so a missing <code>node:exec</code> grant looks like a missing feature.</li>
+          <li>Per-chat connector enablement and write approvals make “connected once” weaker than it sounds, especially on mobile.</li>
+          <li>A synchronous tool call is the wrong shape for a command that may wait for a sleeping laptop.</li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="font-bold">ThruClaw rule</h3>
+        <ul class="list-disc ml-5 mt-2 tight opacity-85">
+          <li><b>Public route never executes locally.</b> <code>/mcp</code> creates a signed node job and returns its id. The mbp node polls outbound, claims it, re-validates it, runs it, and posts the result.</li>
+          <li><b>Fast path, honest fallback.</b> The server waits at most ~3 seconds for a trivial job such as <code>whoami</code>; after that the app polls <code>node_job</code> instead of hanging.</li>
+          <li><b>Capability before action.</b> Node heartbeat advertises hostname, user, allowed roots, agent version and last-seen time. If the node is offline, the tool fails immediately and says so.</li>
+          <li><b>Argv before shell.</b> Diagnostics (<code>whoami</code>, <code>hostname</code>, <code>pwd</code>) are argv allowlist entries. A shell string is a separate, higher-risk class requiring confirmation.</li>
+          <li><b>Release gate.</b> Real ChatGPT, Claude, Gemini and Grok accounts — web and mobile — must pass bootstrap, save, grab and <code>whoami</code> before a release is called done.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
 
   <section class="mb-10">
     <div class="eyebrow">System shape</div>
@@ -86,7 +114,7 @@
         <text x="625" y="206" font-size="14">projects · tasks · decisions</text>
         <text x="625" y="234" font-size="14">confirmations &amp; receipts</text>
         <text x="625" y="262" font-size="14">audit &amp; cost ledger</text>
-        <text x="625" y="300" font-size="13" opacity=".65">Postgres is canonical.</text>
+        <text x="625" y="300" font-size="13" opacity=".65">One canonical store.</text>
         <text x="625" y="322" font-size="13" opacity=".65">Object storage holds bytes.</text>
         <text x="625" y="344" font-size="13" opacity=".65">Obsidian is a rendering.</text>
       </g>
@@ -117,7 +145,7 @@
       <h2 class="text-2xl font-bold mt-2">Invariants that do not bend</h2>
       <ol class="list-decimal ml-5 mt-4 tight">
         <li><b>Evidence before inference.</b> Every memory, resource and quote links to a source snapshot, actor, time and provenance.</li>
-        <li><b>Canonical state is portable.</b> Postgres + object storage + exportable Markdown/JSON. Vendors are indexes, reasoners or renderings.</li>
+        <li><b>Canonical state is portable.</b> One canonical database + object storage + exportable Markdown/JSON. Vendors are indexes, reasoners or renderings.</li>
         <li><b>Capture is not filing.</b> Grab records what exists honestly; classification and human review decide where it belongs.</li>
         <li><b>Reading is budgeted.</b> Return the smallest useful context, with citations and freshness, not a transcript dump.</li>
         <li><b>Writes are typed and idempotent.</b> No generic SQL, shell, arbitrary HTTP or filesystem tools for chat apps.</li>
@@ -335,14 +363,56 @@ Audit[]         → who/what/when/cost</code></pre>
     </div>
   </section>
 
+  <section class="mb-10" data-lavish-revision="r2">
+    <div class="eyebrow">Stack · routes · onboarding</div>
+    <h2 class="text-3xl font-bold mt-2">Feedback applied: TypeScript prototype, two routes, Cloudflare + Tailscale</h2>
+    <div class="grid lg:grid-cols-2 gap-6 mt-5">
+      <article class="panel p-6">
+        <h3 class="text-xl font-bold">Stack: do not inherit Python by default</h3>
+        <p class="opacity-80 mt-2">Two pieces of feedback conflict: a structured choice said <b>Python + FastMCP + React</b>; an annotation recommends a <b>TypeScript monorepo (Hono + React + LibSQL/SQLite)</b>. Do not resolve that silently, and do not blame Python for the browser/mobile failures above: they are topology and protocol failures, not language failures.</p>
+        <ul class="list-disc ml-5 mt-3 tight opacity-85">
+          <li><b>Prototype both for two weeks</b> against the same contracts. The gate is real app behaviour: discovery, bootstrap, save, grab, and queued <code>whoami</code> on web and mobile.</li>
+          <li><b>TypeScript advantage:</b> one language and one schema source across MCP server, React console/studio, browser extension and generated plugin packages.</li>
+          <li><b>Python advantage:</b> Subzero's FastMCP, OAuth, retrieval and Obsidian code is proven and reusable.</li>
+          <li><b>Database follows the deployment:</b> LibSQL/SQLite (WAL, FTS, vector extension) fits a single-writer personal core and local-first nodes; Postgres remains the cloud/multi-instance option. One canonical store per deployment — never both as writers.</li>
+          <li>Whichever loses becomes an adapter or is deleted. No bilingual core.</li>
+        </ul>
+      </article>
+      <article class="panel p-6">
+        <h3 class="text-xl font-bold">Two routes, one server</h3>
+        <ul class="list-disc ml-5 mt-3 tight opacity-85">
+          <li><code>https://claw.&lt;domain&gt;/mcp</code> — <b>public app route</b>. OAuth for ChatGPT, Claude, Gemini and Grok. Memory, vault, grab and scout packs. No direct machine execution.</li>
+          <li><code>https://&lt;core&gt;.&lt;tailnet&gt;.ts.net/mcp/nodes</code> — <b>tailnet node route</b>. Device-token clients: CLI, coding agents and node agents. Carries <code>node:exec</code>, node jobs, collectors and approvals.</li>
+          <li>Same process, same database, same tool registry. Route-specific middleware and scope policy; the route is reachability, the scope is authority.</li>
+          <li>A public-route client that asks for the mbp gets a job id, never a shell. A node-route client still needs an explicit exec grant.</li>
+        </ul>
+        <div class="callout mt-4"><b>Onboarding:</b> Cloudflare holds DNS, TLS and the public tunnel/WAF for <code>claw.&lt;domain&gt;</code>; Tailscale holds MagicDNS, Serve and grants for machines. OAuth redirect URIs are registered once per app against the Cloudflare domain, so moving the core does not break the four connectors.</div>
+      </article>
+    </div>
+    <article class="panel p-6 mt-6">
+      <h3 class="text-xl font-bold">Google Workspace: progressive OAuth, then Grab</h3>
+      <div class="grid md:grid-cols-4 gap-4 mt-4 text-sm">
+        <div class="panel p-4"><b>0 · Identity</b><p class="opacity-75 mt-1"><code>openid email profile</code> only. Proves who is signing in; grants no file access.</p></div>
+        <div class="panel p-4"><b>1 · Read a source</b><p class="opacity-75 mt-1">Per-source consent when first enabled: Drive, Docs, Sheets, Gmail or Calendar read-only.</p></div>
+        <div class="panel p-4"><b>2 · Grab</b><p class="opacity-75 mt-1">Selected docs, mail and events become Resource snapshots with owner, permissions and hash.</p></div>
+        <div class="panel p-4"><b>3 · Write</b><p class="opacity-75 mt-1">Separate grant per action (create doc, send mail), confirmation first, receipt after.</p></div>
+      </div>
+      <ul class="list-disc ml-5 mt-4 tight opacity-85">
+        <li>Incremental authorization: request a scope at the moment a feature needs it, never as an onboarding bundle.</li>
+        <li>Refresh tokens are encrypted, stored per user and per scope set, and revocable from the console. MCP access tokens never double as Google tokens.</li>
+        <li>Start with <code>drive.readonly</code>-class access for Grab; prefer narrower per-file grants where the API allows them.</li>
+      </ul>
+    </article>
+  </section>
+
   <section class="grid lg:grid-cols-2 gap-6 mb-10">
     <article class="panel p-6">
       <div class="eyebrow">Build sequence</div>
       <h2 class="text-2xl font-bold mt-2">Roadmap with exit criteria</h2>
       <ol class="list-decimal ml-5 mt-4 tight">
-        <li><b>Contracts.</b> Event/resource schemas, MemoryProvider, node-job and action-confirmation contracts; conformance fixtures.</li>
-        <li><b>Core MVP.</b> Built-in memory, resource vault, tasks, Obsidian render, one MCP edge.</li>
-        <li><b>Four apps.</b> Generated plugin packages, per-app smoke tests, Tailscale home node.</li>
+        <li><b>Contracts + stack bake-off.</b> Event/resource schemas, MemoryProvider, node-job and action-confirmation contracts. Prototype TypeScript/Hono and Python/FastMCP against the same fixtures; the winner is decided by real browser/mobile app tests, not preference.</li>
+        <li><b>Core MVP.</b> Built-in memory, resource vault, tasks, Obsidian render, two MCP routes on one server.</li>
+        <li><b>Four apps + node gate.</b> Generated plugin packages; ChatGPT, Claude, Gemini and Grok — web and mobile — must pass bootstrap, save, grab and queued <code>whoami</code> against the mbp node.</li>
         <li><b>Grab.</b> Browser, URL, GitHub, YouTube, files, chat capture; dedupe and review queue.</li>
         <li><b>Memory lab.</b> Honcho + Mem0 adapters, Cloudflare adapter if available; same eval set, cost report, user-selectable profiles.</li>
         <li><b>Scouts.</b> Deals, tickets and insurance in draft-only mode with evidence snapshots.</li>
@@ -360,6 +430,7 @@ Audit[]         → who/what/when/cost</code></pre>
         <li><b>Financial harm:</b> draft-only until explicit confirmation; final price re-read immediately before execution.</li>
         <li><b>Machine compromise:</b> no inbound shell, signed jobs, exec roots, command allowlists, node revocation.</li>
         <li><b>App policy changes:</b> one server, generated packages, conformance matrix, graceful read-only fallbacks.</li>
+        <li><b>Browser/mobile drift:</b> connectors disabled per chat, hidden scopes and approval fatigue are treated as product states with diagnostics, not user error.</li>
       </ul>
     </article>
   </section>
@@ -398,8 +469,11 @@ Audit[]         → who/what/when/cost</code></pre>
 
   <footer class="mt-10 opacity-70 text-sm">
     <p><b>Evidence:</b> current Subzero architecture, Tailscale guide, app instructions and memory-lab design in this repo; Cloudflare Agent Memory retrieval pipeline; Mem0 and Honcho architecture docs; OpenAI Apps SDK and Claude remote-MCP docs; Tailscale access-control docs.</p>
-    <p class="mt-2">Working name only: “ThruClaw” is used as requested. Check trademark/domain/app-store conflicts before public release.</p>
+    <p class="mt-2">Name: <b>ThruClaw</b> in prose; <code>thruclaw</code> for the CLI, packages and domains. Check trademark/domain/app-store conflicts before public release.</p>
   </footer>
+<script type="application/json" data-lavish-revisions>
+[{"id":"r1","label":"Round 1: first-principles architecture"},{"id":"r2","label":"Round 2: Lavish feedback — reliability, stack conflict, two routes, Cloudflare + Tailscale, Workspace OAuth"}]
+</script>
 </main>
 <script>
   document.getElementById('thruclaw-decisions').addEventListener('submit', function (event) {
