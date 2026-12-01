@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en" data-theme="luxury">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ThruClaw — first-principles architecture</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/daisyui.css">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.2.4/dist/index.global.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    :root { --panel: color-mix(in oklab, currentColor 5%, transparent); --line: color-mix(in oklab, currentColor 18%, transparent); }
+    body { letter-spacing: -0.01em; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 72px; }
+    .eyebrow { text-transform: uppercase; letter-spacing: .16em; font-size: 11px; opacity: .62; font-weight: 700; }
+    .panel { border: 1px solid var(--line); background: var(--panel); border-radius: 22px; }
+    .tight li { margin: .28rem 0; }
+    .num { font-variant-numeric: tabular-nums; }
+    svg { width: 100%; height: auto; color: inherit; }
+    svg text { fill: currentColor; font-family: inherit; }
+    svg .box { fill: color-mix(in oklab, currentColor 6%, transparent); stroke: var(--line); stroke-width: 1.2; }
+    svg .hot { fill: color-mix(in oklab, var(--color-primary, #d6ad60) 20%, transparent); stroke: currentColor; stroke-width: 1.2; }
+    svg .edge { stroke: currentColor; stroke-width: 1.4; fill: none; marker-end: url(#arrow); opacity: .75; }
+    svg .dash { stroke-dasharray: 5 5; }
+    .callout { border-left: 4px solid currentColor; padding-left: 14px; }
+    .decision label { display:block; border:1px solid var(--line); border-radius:14px; padding:10px 12px; margin:8px 0; cursor:pointer; }
+    .decision input { margin-right: 8px; }
+    code { overflow-wrap:anywhere; }
+  </style>
+</head>
+<body>
+<main class="wrap">
+  <header class="mb-10">
+    <div class="eyebrow">Design brief · new project, not a rename</div>
+    <h1 class="text-5xl md:text-7xl font-black leading-none mt-3">ThruClaw</h1>
+    <p class="text-xl md:text-2xl opacity-75 mt-5 max-w-4xl">A personal operating layer for research, learning, resources, machines and practical action — shared safely by ChatGPT, Claude, Gemini, Grok, coding agents and your own computers.</p>
+    <div class="grid md:grid-cols-3 gap-4 mt-8">
+      <section class="panel p-5"><div class="eyebrow">thruclaw-memory</div><h2 class="text-2xl font-bold mt-2">Remember</h2><p class="opacity-75 mt-2">A sovereign memory ledger with selectable memory engines: built-in, MEMORY.md, Obsidian, Mem0, Honcho and Cloudflare Agent Memory.</p></section>
+      <section class="panel p-5"><div class="eyebrow">thruclaw-grab</div><h2 class="text-2xl font-bold mt-2">Grab</h2><p class="opacity-75 mt-2">An ordered capture and action pipeline for chats, links, repos, videos, files, machines, deals, tickets and insurance evidence.</p></section>
+      <section class="panel p-5"><div class="eyebrow">Resource Vault</div><h2 class="text-2xl font-bold mt-2">Reuse</h2><p class="opacity-75 mt-2">The product asset: excellent answers, methods, repos, videos, ideas and evidence, curated into things you can learn from, build with or act on.</p></section>
+    </div>
+  </header>
+
+  <section class="panel p-6 md:p-8 mb-8">
+    <div class="eyebrow">Recommendation</div>
+    <h2 class="text-3xl font-bold mt-2">Build one core, three planes, and thin app plugins.</h2>
+    <p class="mt-3 text-lg opacity-80">Do not fork Subzero four times and do not let any memory vendor become the source of truth. ThruClaw Core owns identity, provenance, policy, the resource vault, tasks, action confirmations and audit. Memory engines and grab collectors plug into it.</p>
+    <div class="grid md:grid-cols-4 gap-3 mt-6 text-center">
+      <div class="panel p-4"><div class="text-3xl font-black">1</div><div class="opacity-70">canonical event &amp; resource ledger</div></div>
+      <div class="panel p-4"><div class="text-3xl font-black">3</div><div class="opacity-70">planes: memory · grab · action</div></div>
+      <div class="panel p-4"><div class="text-3xl font-black">4</div><div class="opacity-70">frontier apps over one MCP contract</div></div>
+      <div class="panel p-4"><div class="text-3xl font-black">0</div><div class="opacity-70">unconfirmed financial or shell actions</div></div>
+    </div>
+  </section>
+
+  <section class="mb-10">
+    <div class="eyebrow">System shape</div>
+    <h2 class="text-3xl font-bold mt-2">One public door, private machines behind it</h2>
+    <p class="opacity-75 mt-2 max-w-4xl">Frontier apps connect from their own clouds, so the MCP endpoint must be public HTTPS. Your machines do not need to be public: they join through Tailscale, poll for work, and re-validate every job locally.</p>
+
+    <svg viewBox="0 0 1120 520" role="img" aria-label="ThruClaw system overview" class="mt-6">
+      <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"></path></marker></defs>
+      <g id="apps">
+        <rect class="box" x="20" y="40" width="210" height="390" rx="18"></rect>
+        <text x="45" y="75" font-size="20" font-weight="700">Frontier apps</text>
+        <rect class="box" x="45" y="105" width="160" height="52" rx="12"></rect><text x="70" y="137" font-size="17">ChatGPT</text>
+        <rect class="box" x="45" y="175" width="160" height="52" rx="12"></rect><text x="70" y="207" font-size="17">Claude</text>
+        <rect class="box" x="45" y="245" width="160" height="52" rx="12"></rect><text x="70" y="277" font-size="17">Gemini</text>
+        <rect class="box" x="45" y="315" width="160" height="52" rx="12"></rect><text x="70" y="347" font-size="17">Grok</text>
+        <text x="45" y="405" font-size="13" opacity=".65">same user, same vault</text>
+      </g>
+      <path class="edge" d="M230 235 L310 235"></path>
+      <g id="edge">
+        <rect class="hot" x="310" y="155" width="210" height="160" rx="18"></rect>
+        <text x="335" y="190" font-size="20" font-weight="700">Public MCP edge</text>
+        <text x="335" y="220" font-size="14">OAuth 2.1 · PKCE · DCR</text>
+        <text x="335" y="245" font-size="14">per-app scopes</text>
+        <text x="335" y="270" font-size="14">probe · smoke · usage</text>
+        <text x="335" y="295" font-size="14">only /mcp + auth public</text>
+      </g>
+      <path class="edge" d="M520 235 L600 235"></path>
+      <g id="core">
+        <rect class="box" x="600" y="80" width="230" height="310" rx="18"></rect>
+        <text x="625" y="115" font-size="20" font-weight="700">ThruClaw Core</text>
+        <text x="625" y="150" font-size="14">identity &amp; policy</text>
+        <text x="625" y="178" font-size="14">resource vault</text>
+        <text x="625" y="206" font-size="14">projects · tasks · decisions</text>
+        <text x="625" y="234" font-size="14">confirmations &amp; receipts</text>
+        <text x="625" y="262" font-size="14">audit &amp; cost ledger</text>
+        <text x="625" y="300" font-size="13" opacity=".65">Postgres is canonical.</text>
+        <text x="625" y="322" font-size="13" opacity=".65">Object storage holds bytes.</text>
+        <text x="625" y="344" font-size="13" opacity=".65">Obsidian is a rendering.</text>
+      </g>
+      <path class="edge" d="M715 390 L715 455"></path>
+      <g id="planes">
+        <rect class="box" x="540" y="455" width="150" height="45" rx="12"></rect><text x="562" y="483" font-size="14">memory plane</text>
+        <rect class="box" x="710" y="455" width="150" height="45" rx="12"></rect><text x="738" y="483" font-size="14">grab plane</text>
+        <rect class="box" x="880" y="455" width="150" height="45" rx="12"></rect><text x="904" y="483" font-size="14">action plane</text>
+      </g>
+      <path class="edge dash" d="M830 235 L940 235"></path>
+      <g id="nodes">
+        <rect class="box" x="940" y="95" width="160" height="280" rx="18"></rect>
+        <text x="962" y="128" font-size="18" font-weight="700">Tailnet nodes</text>
+        <text x="962" y="162" font-size="14">mbp · worker</text>
+        <text x="962" y="190" font-size="14">imac · console</text>
+        <text x="962" y="218" font-size="14">ubuntu · batch</text>
+        <text x="962" y="246" font-size="14">phone · approve</text>
+        <text x="962" y="282" font-size="12" opacity=".65">outbound jobs only</text>
+        <text x="962" y="304" font-size="12" opacity=".65">local re-validation</text>
+        <text x="962" y="326" font-size="12" opacity=".65">no public shell</text>
+      </g>
+    </svg>
+  </section>
+
+  <section class="grid lg:grid-cols-2 gap-6 mb-10">
+    <article class="panel p-6">
+      <div class="eyebrow">First principles</div>
+      <h2 class="text-2xl font-bold mt-2">Invariants that do not bend</h2>
+      <ol class="list-decimal ml-5 mt-4 tight">
+        <li><b>Evidence before inference.</b> Every memory, resource and quote links to a source snapshot, actor, time and provenance.</li>
+        <li><b>Canonical state is portable.</b> Postgres + object storage + exportable Markdown/JSON. Vendors are indexes, reasoners or renderings.</li>
+        <li><b>Capture is not filing.</b> Grab records what exists honestly; classification and human review decide where it belongs.</li>
+        <li><b>Reading is budgeted.</b> Return the smallest useful context, with citations and freshness, not a transcript dump.</li>
+        <li><b>Writes are typed and idempotent.</b> No generic SQL, shell, arbitrary HTTP or filesystem tools for chat apps.</li>
+        <li><b>Actions are staged.</b> Discover → normalize → compare → draft → confirm → execute → verify → record.</li>
+        <li><b>Sensitive data stays local.</b> Privacy routing happens before embeddings, classifiers, memory vendors or web tools.</li>
+        <li><b>Every automation leaves a receipt.</b> Inputs, tool versions, cost, result, confirmation and rollback path are auditable.</li>
+      </ol>
+    </article>
+    <article class="panel p-6">
+      <div class="eyebrow">What changes from Subzero</div>
+      <h2 class="text-2xl font-bold mt-2">Keep the spine, remove the sprawl</h2>
+      <div class="overflow-x-auto mt-4"><table class="table w-full">
+        <thead><tr><th>Keep</th><th>Replace / simplify</th></tr></thead>
+        <tbody>
+          <tr><td>OAuth, allowlist, per-client scopes</td><td>One capability-pack model for all apps</td></tr>
+          <tr><td>Checkpoint idempotency + provenance</td><td>Event ledger first; checkpoints become one event type</td></tr>
+          <tr><td>Artifact capture honesty</td><td>Generalize artifacts into Resources + Snapshots</td></tr>
+          <tr><td>Obsidian double validation</td><td>Obsidian becomes one renderer/editor, not the vault itself</td></tr>
+          <tr><td>Probe, smoke, usage telemetry</td><td>Provider conformance and memory evals from day one</td></tr>
+          <tr><td>Exec-root validation</td><td>Signed node jobs with capabilities and expiry</td></tr>
+        </tbody>
+      </table></div>
+    </article>
+  </section>
+
+  <section class="mb-10">
+    <div class="eyebrow">thruclaw-memory</div>
+    <h2 class="text-3xl font-bold mt-2">Multiple memory services, one contract</h2>
+    <p class="opacity-75 mt-2 max-w-4xl">The user selects a memory engine per scope — personal, research, a project, a lesson or an agent — not once for the whole system. Writes go to the canonical ledger first, then to the selected engine. Reads can use one engine or fan out and fuse results.</p>
+
+    <div class="overflow-x-auto panel mt-5"><table class="table w-full min-w-[880px]">
+      <thead><tr><th>Engine</th><th>Best at</th><th>Canonical?</th><th>Main risk</th><th>ThruClaw role</th></tr></thead>
+      <tbody>
+        <tr><td><b>Built-in Ledger</b></td><td>Facts, events, instructions, tasks; keys, supersession, FTS + vector + raw fallback</td><td><b>Yes</b></td><td>We own ranking quality</td><td>Default. Sovereign, exportable, works offline from vendors.</td></tr>
+        <tr><td><b>MEMORY.md Hot Profile</b></td><td>Tiny stable instructions every session must see</td><td>No; sealed projection</td><td>Stale or bloated standing context</td><td>Read-only by default; patch → review → amend → reseal.</td></tr>
+        <tr><td><b>Obsidian Vault</b></td><td>Human reading, editing, maps, long-form knowledge</td><td>No; rendering</td><td>Sync conflicts, folder guessing</td><td>Curated knowledge surface with conflict-preserving sync.</td></tr>
+        <tr><td><b>Honcho</b></td><td>Peer representation, preference drift, conclusions, dialectic recall</td><td>No</td><td>External reasoning, cost, opaque conclusions</td><td>User-model engine for personal scope; snapshot conclusions back with provenance.</td></tr>
+        <tr><td><b>Mem0</b></td><td>Managed fact extraction, dedup, entity + temporal search</td><td>No</td><td>Additive facts can conflict; explicit update/delete needed</td><td>Fact-memory candidate; A/B against built-in on the same eval set.</td></tr>
+        <tr><td><b>Cloudflare Agent Memory</b></td><td>Compaction ingest, verified extraction, five-channel retrieval + RRF</td><td>No</td><td>Private beta / platform coupling</td><td>Reference pipeline now; adapter when access is stable.</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="grid lg:grid-cols-2 gap-6 mt-6">
+      <article class="panel p-6">
+        <h3 class="text-xl font-bold">MemoryProvider contract</h3>
+        <pre class="mockup-code mt-4 text-sm"><code>capabilities()
+ingest(events, scope)
+remember(item, scope)
+recall(query, scope, budget)
+list(filter, scope)
+supersede(id, replacement, reason)
+forget(id, reason)
+export(scope) / import(package)
+health() · cost() · latency()</code></pre>
+        <ul class="list-disc ml-5 mt-4 tight opacity-85">
+          <li><b>Scope:</b> <code>personal</code>, <code>research</code>, <code>project:&lt;slug&gt;</code>, <code>lesson:&lt;slug&gt;</code>, <code>agent:&lt;id&gt;</code>.</li>
+          <li><b>Write policy:</b> ledger first; primary engine required; shadow engines optional for comparison.</li>
+          <li><b>Read policy:</b> primary, fused, or cheapest-that-meets-confidence.</li>
+          <li><b>Every result:</b> source ids, engine, score, freshness, superseded status.</li>
+        </ul>
+      </article>
+      <article class="panel p-6">
+        <h3 class="text-xl font-bold">MEMORY.md: sealed, proposed, amended, resealed</h3>
+        <svg viewBox="0 0 620 250" role="img" aria-label="MEMORY.md sealing workflow" class="mt-4">
+          <defs><marker id="arrow2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"></path></marker></defs>
+          <rect class="hot" x="15" y="75" width="120" height="80" rx="14"></rect><text x="35" y="108" font-size="15" font-weight="700">SEALED</text><text x="35" y="132" font-size="12">read-only · hash</text>
+          <path class="edge" style="marker-end:url(#arrow2)" d="M135 115 L190 115"></path>
+          <rect class="box" x="190" y="75" width="120" height="80" rx="14"></rect><text x="210" y="108" font-size="15" font-weight="700">PROPOSE</text><text x="210" y="132" font-size="12">patch + evidence</text>
+          <path class="edge" style="marker-end:url(#arrow2)" d="M310 115 L365 115"></path>
+          <rect class="box" x="365" y="75" width="120" height="80" rx="14"></rect><text x="385" y="108" font-size="15" font-weight="700">REVIEW</text><text x="385" y="132" font-size="12">diff · eval · user</text>
+          <path class="edge" style="marker-end:url(#arrow2)" d="M485 115 L540 115"></path>
+          <rect class="hot" x="500" y="170" width="105" height="58" rx="14"></rect><text x="518" y="194" font-size="14" font-weight="700">RESEAL</text><text x="518" y="214" font-size="11">version +1</text>
+          <path class="edge dash" style="marker-end:url(#arrow2)" d="M500 199 L135 155"></path>
+          <text x="35" y="35" font-size="13" opacity=".7">Agents never edit the sealed file. Self-improvement is a reviewed patch pipeline.</text>
+        </svg>
+        <ul class="list-disc ml-5 tight opacity-85">
+          <li>File contains only stable preferences, active goals, operating rules and pointers. Target: under ~200 lines.</li>
+          <li>Improvement loop finds contradictions, stale facts, retrieval misses and repeated corrections.</li>
+          <li>Apply step backs up, validates links/schema/size, writes once, reseals read-only (0444 where the OS allows).</li>
+          <li>Bootstrap reports <code>memory_version</code> and hash, so every app can prove which profile it used.</li>
+        </ul>
+      </article>
+    </div>
+  </section>
+
+  <section class="mb-10">
+    <div class="eyebrow">Resource Vault</div>
+    <h2 class="text-3xl font-bold mt-2">The vault is a reuse system, not a bookmark pile</h2>
+    <p class="opacity-75 mt-2 max-w-4xl">A saved thing becomes useful only when ThruClaw knows what it is, why you saved it, what evidence it contains, when it goes stale, and what you can do with it next.</p>
+
+    <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
+      <article class="panel p-5"><h3 class="font-bold">Learn</h3><p class="opacity-75 mt-2">YouTube, courses, papers, books, lessons, excellent explanations. Transcripts, chapters, prerequisites, study tasks.</p></article>
+      <article class="panel p-5"><h3 class="font-bold">Build</h3><p class="opacity-75 mt-2">GitHub repos, specs, coding methods, prompts, agents, snippets, datasets, APIs. Snapshots, licenses, examples, evals.</p></article>
+      <article class="panel p-5"><h3 class="font-bold">Decide</h3><p class="opacity-75 mt-2">Excellent responses, claims, comparisons, decisions, business and project ideas. Evidence, assumptions, validation tasks.</p></article>
+      <article class="panel p-5"><h3 class="font-bold">Act</h3><p class="opacity-75 mt-2">Deals, tickets, insurance, products, places, events. Price history, deadlines, constraints, quote expiry.</p></article>
+    </div>
+
+    <div class="overflow-x-auto panel mt-6"><table class="table w-full min-w-[900px]">
+      <thead><tr><th>Resource kind</th><th>Captured evidence</th><th>Enrichment</th><th>“Use it” actions</th></tr></thead>
+      <tbody>
+        <tr><td>Excellent response</td><td>Prompt, answer, app/model, date, context links</td><td>Claims, reusable pattern, rating, verification status</td><td>Reuse, challenge, turn into spec/project</td></tr>
+        <tr><td>GitHub repo</td><td>URL, commit, README, license, tree, release</td><td>Stack, activity, quality, key files, alternatives</td><td>Clone, compare, prototype, watch releases</td></tr>
+        <tr><td>Spec / coding method</td><td>Full text, version, examples</td><td>Steps, inputs/outputs, failure modes, eval cases</td><td>Run as playbook, improve, publish as skill</td></tr>
+        <tr><td>YouTube / course</td><td>Metadata, captions, chapters, timestamps</td><td>Concepts, prerequisites, notes, questions</td><td>Learn, summarize, spaced review, project</td></tr>
+        <tr><td>Project / business idea</td><td>Original wording, source conversation</td><td>Audience, pain, evidence, risks, next experiment</td><td>Validate, research market, prototype, park</td></tr>
+        <tr><td>Deal / ticket / quote</td><td>Page snapshot, seller, price, terms, timestamp</td><td>Total cost, expiry, constraints, price history</td><td>Watch, alert, draft booking, buy after confirm</td></tr>
+        <tr><td>Document / file / dataset</td><td>Bytes + SHA-256, MIME, original name</td><td>Text extraction, tables, entities, summary</td><td>Search, cite, transform, attach to project</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="panel p-6 mt-6">
+      <h3 class="text-xl font-bold">Canonical resource record</h3>
+      <div class="grid md:grid-cols-2 gap-5 mt-3">
+        <pre class="mockup-code text-sm"><code>Resource
+  id · kind · title · status
+  why_saved · quality · freshness
+  sensitivity · scope · collections[]
+
+SourceSnapshot[]
+  uri/file · captured_at · hash
+  bytes_status · extractor version
+
+Representation[]
+  summary · transcript · claims
+  embeddings · structured fields</code></pre>
+        <pre class="mockup-code text-sm"><code>Relation[]      → project/person/concept/resource
+Annotation[]    → rating, note, decision
+Offer[]         → price, terms, expiry, history
+Action[]        → learn/build/watch/book/task
+Audit[]         → who/what/when/cost</code></pre>
+      </div>
+      <p class="opacity-75 mt-4">Status is explicit: <code>referenced</code>, <code>captured</code>, <code>extracted</code>, <code>filed</code>, <code>actionable</code>, <code>stale</code>, <code>archived</code>. Only hash-verified bytes may be called saved.</p>
+    </div>
+  </section>
+
+  <section class="mb-10">
+    <div class="eyebrow">thruclaw-grab</div>
+    <h2 class="text-3xl font-bold mt-2">Put Grab in order: Collect → Normalize → Enrich → Act</h2>
+    <svg viewBox="0 0 1120 250" role="img" aria-label="ThruClaw Grab pipeline" class="mt-5">
+      <defs><marker id="arrow3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"></path></marker></defs>
+      <g font-size="14">
+        <rect class="box" x="10" y="70" width="160" height="95" rx="14"></rect><text x="30" y="103" font-weight="700">COLLECT</text><text x="30" y="128">chats · links · files</text><text x="30" y="148">browser · CLI · nodes</text>
+        <path class="edge" style="marker-end:url(#arrow3)" d="M170 118 L225 118"></path>
+        <rect class="box" x="225" y="70" width="160" height="95" rx="14"></rect><text x="245" y="103" font-weight="700">IDENTIFY</text><text x="245" y="128">type · source · hash</text><text x="245" y="148">consent · sensitivity</text>
+        <path class="edge" style="marker-end:url(#arrow3)" d="M385 118 L440 118"></path>
+        <rect class="box" x="440" y="70" width="160" height="95" rx="14"></rect><text x="460" y="103" font-weight="700">EXTRACT</text><text x="460" y="128">text · transcript</text><text x="460" y="148">metadata · bytes</text>
+        <path class="edge" style="marker-end:url(#arrow3)" d="M600 118 L655 118"></path>
+        <rect class="box" x="655" y="70" width="160" height="95" rx="14"></rect><text x="675" y="103" font-weight="700">ENRICH</text><text x="675" y="128">claims · entities</text><text x="675" y="148">links · freshness</text>
+        <path class="edge" style="marker-end:url(#arrow3)" d="M815 118 L870 118"></path>
+        <rect class="hot" x="870" y="70" width="160" height="95" rx="14"></rect><text x="890" y="103" font-weight="700">ACT</text><text x="890" y="128">learn · build · watch</text><text x="890" y="148">compare · book</text>
+      </g>
+      <text x="10" y="35" font-size="13" opacity=".7">Every stage is a job with an idempotency key, evidence hash, retry policy and review state.</text>
+      <text x="10" y="205" font-size="13" opacity=".7">Failure is a state, not a silent gap: needs_review · capture_incomplete · expired · blocked_by_login · paywalled.</text>
+    </svg>
+
+    <div class="grid lg:grid-cols-3 gap-5 mt-6">
+      <article class="panel p-6"><h3 class="text-xl font-bold">Collectors</h3><ul class="list-disc ml-5 mt-3 tight opacity-85"><li>Four-app session capture + provider exports</li><li>Browser extension: page, selection, screenshot, chat</li><li>URL fetch: article, GitHub, YouTube, PDF, RSS</li><li>Files and generated artifacts</li><li>CLI/node collectors: repo state, logs, health, Tailscale status</li><li>Watchers: price, ticket, renewal and release monitors</li></ul></article>
+      <article class="panel p-6"><h3 class="text-xl font-bold">Practical scouts</h3><ul class="list-disc ml-5 mt-3 tight opacity-85"><li><b>Research:</b> vault first, web second, cited synthesis</li><li><b>Learning:</b> path, prerequisites, exercises, review tasks</li><li><b>Tickets/deals:</b> constraints, total cost, expiry, alerts</li><li><b>Insurance:</b> intake profile, coverage matrix, gaps, renewal date</li><li><b>Shopping:</b> specification match, merchant trust, returns, price history</li></ul></article>
+      <article class="panel p-6"><h3 class="text-xl font-bold">Action safety</h3><ul class="list-disc ml-5 mt-3 tight opacity-85"><li>Risk classes: read · draft · external write · money · machine</li><li>Money and machine actions need a scoped, expiring confirmation</li><li>Payment credentials never enter ThruClaw</li><li>Browser execution happens on your node, in your browser profile</li><li>Receipts record quote id, final price and verification result</li></ul></article>
+    </div>
+  </section>
+
+  <section class="mb-10">
+    <div class="eyebrow">Tailscale &amp; machines</div>
+    <h2 class="text-3xl font-bold mt-2">Tailnet for machines, public edge for app clouds</h2>
+    <div class="grid lg:grid-cols-2 gap-6 mt-5">
+      <article class="panel p-6">
+        <h3 class="text-xl font-bold">Recommended topology</h3>
+        <svg viewBox="0 0 620 360" role="img" aria-label="Tailscale topology" class="mt-4">
+          <defs><marker id="arrow4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"></path></marker></defs>
+          <rect class="hot" x="190" y="20" width="240" height="64" rx="14"></rect><text x="220" y="48" font-size="16" font-weight="700">Public MCP edge</text><text x="220" y="68" font-size="12">HTTPS 443 · OAuth · apps only</text>
+          <path class="edge" style="marker-end:url(#arrow4)" d="M310 84 L310 130"></path>
+          <rect class="box" x="190" y="130" width="240" height="64" rx="14"></rect><text x="220" y="158" font-size="16" font-weight="700">ThruClaw Core</text><text x="220" y="178" font-size="12">DB · vault index · job queue</text>
+          <path class="edge dash" style="marker-end:url(#arrow4)" d="M250 194 L120 260"></path>
+          <path class="edge dash" style="marker-end:url(#arrow4)" d="M310 194 L310 260"></path>
+          <path class="edge dash" style="marker-end:url(#arrow4)" d="M370 194 L500 260"></path>
+          <rect class="box" x="35" y="260" width="160" height="70" rx="14"></rect><text x="55" y="288" font-size="15" font-weight="700">mbp</text><text x="55" y="310" font-size="12">vault · browser · CLI</text>
+          <rect class="box" x="230" y="260" width="160" height="70" rx="14"></rect><text x="250" y="288" font-size="15" font-weight="700">imac</text><text x="250" y="310" font-size="12">console · Obsidian</text>
+          <rect class="box" x="425" y="260" width="160" height="70" rx="14"></rect><text x="445" y="288" font-size="15" font-weight="700">ubuntu</text><text x="445" y="310" font-size="12">imports · embeddings</text>
+          <text x="35" y="352" font-size="12" opacity=".65">Nodes poll outbound. Core never opens a shell on a node.</text>
+        </svg>
+      </article>
+      <article class="panel p-6">
+        <h3 class="text-xl font-bold">Rules</h3>
+        <ul class="list-disc ml-5 mt-3 tight opacity-85">
+          <li><b>Funnel</b> only <code>/mcp</code>, <code>/auth/*</code>, <code>/.well-known/*</code>, <code>/healthz</code> if the core is home-hosted.</li>
+          <li><b>Serve</b> for console, board, worker and node APIs on MagicDNS names.</li>
+          <li><b>Grants/ACLs:</b> deny by default; tags <code>tag:core</code>, <code>tag:worker</code>, <code>tag:batch</code>, <code>tag:admin</code>.</li>
+          <li>Worker → core job API only. Batch → job API, not direct DB by default. Admin → console/SSH only from Dan's devices.</li>
+          <li>Each node registers capabilities, allowed roots, tools, version and heartbeat. Jobs are signed, scoped and expiring; the node revalidates paths and commands.</li>
+          <li>Tailscale proves network reachability. ThruClaw device tokens prove application identity. Never treat one as the other.</li>
+        </ul>
+        <div class="callout mt-5"><b>CLI surface:</b> <code>thruclaw node list</code>, <code>node doctor</code>, <code>grab --from imac</code>, <code>run --on mbp</code>, <code>jobs</code>, <code>approve &lt;id&gt;</code>.</div>
+      </article>
+    </div>
+  </section>
+
+  <section class="mb-10">
+    <div class="eyebrow">Plugins for ChatGPT · Claude · Gemini · Grok</div>
+    <h2 class="text-3xl font-bold mt-2">One MCP server, four thin packages</h2>
+    <p class="opacity-75 mt-2 max-w-4xl">The server is the product. Each app gets a generated package with the same tool contracts, a short instruction, and only the extras that app actually supports. No app-specific business logic in the core.</p>
+    <div class="overflow-x-auto panel mt-5"><table class="table w-full min-w-[920px]">
+      <thead><tr><th>App</th><th>Package</th><th>Auth / transport</th><th>Extras</th><th>Design constraint</th></tr></thead>
+      <tbody>
+        <tr><td><b>ChatGPT</b></td><td>Plugin manifest + skills + MCP</td><td>Public Streamable HTTP, OAuth</td><td>Optional MCP Apps UI: resource cards, comparisons, confirmation</td><td>Tools must work as text first; UI is enhancement only</td></tr>
+        <tr><td><b>Claude</b></td><td>Custom connector + skills/commands</td><td>Public HTTPS 443, OAuth/DCR</td><td>Skills, prompts, resources; strong write approvals</td><td>Claude cloud originates the connection; no private-only URL</td></tr>
+        <tr><td><b>Gemini</b></td><td>Connected/custom app + instruction</td><td>Public Streamable HTTP, OAuth/DCR</td><td>Prompts where available</td><td>No skills assumption; tool descriptions carry the workflow; fallback digest/Gem if custom apps unavailable</td></tr>
+        <tr><td><b>Grok</b></td><td>Custom connector + instruction</td><td>Public Streamable HTTP, DCR is binding</td><td>None required</td><td>Paid/custom connector variance; test discovery first</td></tr>
+      </tbody>
+    </table></div>
+    <div class="grid md:grid-cols-3 gap-4 mt-5">
+      <article class="panel p-5"><h3 class="font-bold">Capability packs</h3><p class="opacity-75 mt-2"><code>context</code>, <code>memory</code>, <code>resource</code>, <code>grab</code>, <code>task</code>, <code>scout</code>, <code>machine</code>. Scopes grant packs, not dozens of unrelated tools.</p></article>
+      <article class="panel p-5"><h3 class="font-bold">Conformance harness</h3><p class="opacity-75 mt-2">Probe, smoke, usage and a per-app matrix run before release: discovery, schemas, prompts, resources, write approvals, file-byte honesty.</p></article>
+      <article class="panel p-5"><h3 class="font-bold">Versioning</h3><p class="opacity-75 mt-2">Generated manifests from one source. Server reports plugin/API version; deprecated tools stay visible in usage until traffic reaches zero.</p></article>
+    </div>
+  </section>
+
+  <section class="grid lg:grid-cols-2 gap-6 mb-10">
+    <article class="panel p-6">
+      <div class="eyebrow">Build sequence</div>
+      <h2 class="text-2xl font-bold mt-2">Roadmap with exit criteria</h2>
+      <ol class="list-decimal ml-5 mt-4 tight">
+        <li><b>Contracts.</b> Event/resource schemas, MemoryProvider, node-job and action-confirmation contracts; conformance fixtures.</li>
+        <li><b>Core MVP.</b> Built-in memory, resource vault, tasks, Obsidian render, one MCP edge.</li>
+        <li><b>Four apps.</b> Generated plugin packages, per-app smoke tests, Tailscale home node.</li>
+        <li><b>Grab.</b> Browser, URL, GitHub, YouTube, files, chat capture; dedupe and review queue.</li>
+        <li><b>Memory lab.</b> Honcho + Mem0 adapters, Cloudflare adapter if available; same eval set, cost report, user-selectable profiles.</li>
+        <li><b>Scouts.</b> Deals, tickets and insurance in draft-only mode with evidence snapshots.</li>
+        <li><b>Controlled action.</b> Expiring confirmations, local browser execution, receipts, watchers.</li>
+      </ol>
+    </article>
+    <article class="panel p-6">
+      <div class="eyebrow">Risks</div>
+      <h2 class="text-2xl font-bold mt-2">Where this can go wrong</h2>
+      <ul class="list-disc ml-5 mt-4 tight opacity-85">
+        <li><b>Memory vendor lock-in:</b> mitigated by ledger-first writes and export tests.</li>
+        <li><b>False memory:</b> verifier, provenance, supersession chains and “show evidence” on every recall.</li>
+        <li><b>Resource rot:</b> freshness dates, re-fetch jobs, price/quote expiry, stale badges.</li>
+        <li><b>Prompt injection from grabbed pages:</b> content is data; tool policy is outside the page; no instructions are followed from sources.</li>
+        <li><b>Financial harm:</b> draft-only until explicit confirmation; final price re-read immediately before execution.</li>
+        <li><b>Machine compromise:</b> no inbound shell, signed jobs, exec roots, command allowlists, node revocation.</li>
+        <li><b>App policy changes:</b> one server, generated packages, conformance matrix, graceful read-only fallbacks.</li>
+      </ul>
+    </article>
+  </section>
+
+  <section class="panel p-6 md:p-8 decision">
+    <div class="eyebrow">Decisions to queue</div>
+    <h2 class="text-2xl font-bold mt-2">Choose the defaults; everything else follows</h2>
+    <form id="thruclaw-decisions">
+      <div class="grid lg:grid-cols-2 gap-6 mt-4">
+        <fieldset><legend class="font-bold">1 · Core hosting</legend>
+          <label><input type="radio" name="hosting" value="cloud-core" checked>Cloud core (recommended): apps work when the Mac sleeps</label>
+          <label><input type="radio" name="hosting" value="mbp-core">MBP core via Funnel: maximal locality, sleep risk</label>
+          <label><input type="radio" name="hosting" value="hybrid">Hybrid: cloud edge + MBP worker, no dual writers</label>
+        </fieldset>
+        <fieldset><legend class="font-bold">2 · Default memory profile</legend>
+          <label><input type="radio" name="memory" value="built-in" checked>Built-in ledger + MEMORY.md + Obsidian</label>
+          <label><input type="radio" name="memory" value="honcho">Built-in + Honcho for the personal user model</label>
+          <label><input type="radio" name="memory" value="compare">Run built-in, Honcho and Mem0 in shadow until evals decide</label>
+        </fieldset>
+        <fieldset><legend class="font-bold">3 · Action authority</legend>
+          <label><input type="radio" name="actions" value="draft-only" checked>Draft-only first: research, compare, prepare, never execute</label>
+          <label><input type="radio" name="actions" value="confirmed">Confirmed execution: expiring approval for money/machine actions</label>
+          <label><input type="radio" name="actions" value="bounded-auto">Bounded automation: auto-buy only under pre-set price/date rules</label>
+        </fieldset>
+        <fieldset><legend class="font-bold">4 · Resource retention</legend>
+          <label><input type="radio" name="retention" value="capture-when-allowed" checked>Capture bytes/text whenever allowed; link-only when not</label>
+          <label><input type="radio" name="retention" value="link-first">Link-first; fetch bytes only on demand</label>
+          <label><input type="radio" name="retention" value="mirror-all">Mirror everything possible into object storage + Obsidian</label>
+        </fieldset>
+      </div>
+      <label class="block mt-5">Notes<textarea class="textarea w-full mt-2" name="notes" rows="3" placeholder="Anything you want changed in this design"></textarea></label>
+      <button class="btn btn-primary mt-5" type="submit">Queue these decisions</button>
+      <span id="queued" class="ml-3 opacity-0">Queued for the agent.</span>
+    </form>
+  </section>
+
+  <footer class="mt-10 opacity-70 text-sm">
+    <p><b>Evidence:</b> current Subzero architecture, Tailscale guide, app instructions and memory-lab design in this repo; Cloudflare Agent Memory retrieval pipeline; Mem0 and Honcho architecture docs; OpenAI Apps SDK and Claude remote-MCP docs; Tailscale access-control docs.</p>
+    <p class="mt-2">Working name only: “ThruClaw” is used as requested. Check trademark/domain/app-store conflicts before public release.</p>
+  </footer>
+</main>
+<script>
+  document.getElementById('thruclaw-decisions').addEventListener('submit', function (event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const answer = {
+      hosting: data.get('hosting'),
+      memory: data.get('memory'),
+      actions: data.get('actions'),
+      retention: data.get('retention'),
+      notes: data.get('notes') || ''
+    };
+    const text = 'ThruClaw decisions: hosting=' + answer.hosting + '; memory=' + answer.memory + '; actions=' + answer.actions + '; retention=' + answer.retention + (answer.notes ? '; notes=' + answer.notes : '');
+    if (window.lavish && window.lavish.queuePrompt) {
+      window.lavish.queuePrompt(text, { tag: 'choice', text: text, element: event.currentTarget, data: { question: 'thruclaw-defaults', answer } });
+    }
+    document.getElementById('queued').style.opacity = '1';
+  });
+</script>
+</body>
+</html>
