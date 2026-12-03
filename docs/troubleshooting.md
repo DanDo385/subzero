@@ -80,6 +80,7 @@ are stored through the same canonical writers as imported conversations.
 | Everything stopped working after a week of not using it | Supabase paused the free project. | Resume it in the Supabase dashboard. |
 | An app says *Subzero's database schema is behind this server's code* (Gemini may show only `INVALID_REQUEST`, ChatGPT `INVALID_ARGUMENT`) | The server runs newer code than the database: a migration was not applied before the restart. Your arguments are fine. | Run `subzero migrate` with the server's settings. The server notices within half a minute; `/readyz` turns back to `{"ready":true}`. See [guide 14, Update it](guides/14-run-on-your-mac-over-tailscale.md#update-it). |
 | `/readyz` answers `{"ready": false, "reason": "migrations_pending", "pending": N}` | N migrations in the code are not in the database. The log line `database schema is behind this server` names them. | Same: `subzero migrate`. |
+| Tools that should be visible are missing after a `git pull` and restart, but the policy is correct | The server was restarted before `subzero migrate` ran, so it answered with pending migrations (`/readyz` returned `503 migrations_pending`) and hid tools that depend on the new schema. The server log shows zero calls to the missing tool. | Run `subzero migrate` with the server's env file, then restart. Always migrate before restart ([guide 14, Update it](guides/14-run-on-your-mac-over-tailscale.md#update-it)). |
 
 ## Online (Vercel)
 

@@ -424,3 +424,17 @@ async def test_google_tokens_keep_the_scopes_fastmcp_requires() -> None:
 
     stranger = upstream.model_copy(update={"claims": {"email": "someone@else.com"}})
     assert await provider._apply_policy(stranger) is None  # type: ignore[attr-defined]
+
+
+# ------------------------------------------------------------ server instructions
+
+
+def test_server_instructions_mention_run_cli_conditionally() -> None:
+    """The instructions should not tell a caller to use run_cli_on_mbp when
+    the tool is hidden from that caller. The text must mention the tool
+    conditionally and say what to do when it is not visible."""
+    from subzero.server import SERVER_INSTRUCTIONS
+
+    assert "and you see the run_cli_on_mbp tool" in SERVER_INSTRUCTIONS
+    assert "If you do not see run_cli_on_mbp" in SERVER_INSTRUCTIONS
+    assert "cli:run" in SERVER_INSTRUCTIONS
