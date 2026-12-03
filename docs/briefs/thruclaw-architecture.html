@@ -369,12 +369,12 @@ Audit[]         → who/what/when/cost</code></pre>
     <div class="grid lg:grid-cols-2 gap-6 mt-5">
       <article class="panel p-6">
         <h3 class="text-xl font-bold">Stack: do not inherit Python by default</h3>
-        <p class="opacity-80 mt-2">Two pieces of feedback conflict: a structured choice said <b>Python + FastMCP + React</b>; an annotation recommends a <b>TypeScript monorepo (Hono + React + LibSQL/SQLite)</b>. Do not resolve that silently, and do not blame Python for the browser/mobile failures above: they are topology and protocol failures, not language failures.</p>
+        <p class="opacity-80 mt-2">Lavish answers chose <b>python-fastmcp-react</b>, <b>two-routes-one-server</b>, <b>cloudflare-plus-tailscale</b>, and <b>progressive-oauth-plus-grab</b>; a second annotation pressed for a <b>TypeScript monorepo (Hono + React + LibSQL/SQLite)</b>. The structured answers below now record those choices, and the bake-off stays only as the de-risking step before the TypeScript rewrite starts, not an open-ended either/or.</p>
         <ul class="list-disc ml-5 mt-3 tight opacity-85">
-          <li><b>Prototype both for two weeks</b> against the same contracts. The gate is real app behaviour: discovery, bootstrap, save, grab, and queued <code>whoami</code> on web and mobile.</li>
+          <li><b>Bake-off, two weeks max:</b> TypeScript/Hono and Python/FastMCP run the same contracts against real app behaviour: discovery, bootstrap, save, grab, and queued <code>whoami</code> on web and mobile. The Python side already proves the contracts; Subzero commit <code>0628c89</code> queues chat CLI commands for the Mac runner with machine-targeted jobs, <code>cli_status_on_mbp</code> diagnostics and <code>subzero check</code> grant reporting.</li>
           <li><b>TypeScript advantage:</b> one language and one schema source across MCP server, React console/studio, browser extension and generated plugin packages.</li>
           <li><b>Python advantage:</b> Subzero's FastMCP, OAuth, retrieval and Obsidian code is proven and reusable.</li>
-          <li><b>Database follows the deployment:</b> LibSQL/SQLite (WAL, FTS, vector extension) fits a single-writer personal core and local-first nodes; Postgres remains the cloud/multi-instance option. One canonical store per deployment — never both as writers.</li>
+          <li><b>Database follows the deployment:</b> LibSQL/SQLite (WAL, FTS5, sqlite-vec) is the default for a single-writer personal core and local-first nodes, with a single-file <code>~/.thruclaw/brain.db</code> backup and optional Turso/D1 sync; Postgres remains the multi-instance option. One canonical store per deployment — never both as writers.</li>
           <li>Whichever loses becomes an adapter or is deleted. No bilingual core.</li>
         </ul>
       </article>
@@ -410,13 +410,11 @@ Audit[]         → who/what/when/cost</code></pre>
       <div class="eyebrow">Build sequence</div>
       <h2 class="text-2xl font-bold mt-2">Roadmap with exit criteria</h2>
       <ol class="list-decimal ml-5 mt-4 tight">
-        <li><b>Contracts + stack bake-off.</b> Event/resource schemas, MemoryProvider, node-job and action-confirmation contracts. Prototype TypeScript/Hono and Python/FastMCP against the same fixtures; the winner is decided by real browser/mobile app tests, not preference.</li>
+        <li><b>Contracts + stack bake-off.</b> Event/resource schemas, MemoryProvider, node-job and action-confirmation contracts. Python/FastMCP proves the contracts against the live Subzero path (queued <code>whoami</code>, commit 0628c89); the TypeScript rewrite then ports them. Two weeks, decided by real app tests, not preference.</li>
         <li><b>Core MVP.</b> Built-in memory, resource vault, tasks, Obsidian render, two MCP routes on one server.</li>
         <li><b>Four apps + node gate.</b> Generated plugin packages; ChatGPT, Claude, Gemini and Grok — web and mobile — must pass bootstrap, save, grab and queued <code>whoami</code> against the mbp node.</li>
+        <li><b>Setup Studio + AI Doctor.</b> Zero-CLI onboarding: Cloudflare or Tailscale domain in one click, OAuth wizard with the exact redirect URI and the Google "Testing mode" 7-day refresh-token trap flagged, redacted probe diagnostics (DNS, TLS, RFC 9728, DCR, trailing-slash 307), Playwright-backed visual guides.</li>
         <li><b>Grab.</b> Browser, URL, GitHub, YouTube, files, chat capture; dedupe and review queue.</li>
-        <li><b>Memory lab.</b> Honcho + Mem0 adapters, Cloudflare adapter if available; same eval set, cost report, user-selectable profiles.</li>
-        <li><b>Scouts.</b> Deals, tickets and insurance in draft-only mode with evidence snapshots.</li>
-        <li><b>Controlled action.</b> Expiring confirmations, local browser execution, receipts, watchers.</li>
       </ol>
     </article>
     <article class="panel p-6">
@@ -472,7 +470,7 @@ Audit[]         → who/what/when/cost</code></pre>
     <p class="mt-2">Name: <b>ThruClaw</b> in prose; <code>thruclaw</code> for the CLI, packages and domains. Check trademark/domain/app-store conflicts before public release.</p>
   </footer>
 <script type="application/json" data-lavish-revisions>
-[{"id":"r1","label":"Round 1: first-principles architecture"},{"id":"r2","label":"Round 2: Lavish feedback — reliability, stack conflict, two routes, Cloudflare + Tailscale, Workspace OAuth"}]
+[{"id":"r1","label":"Round 1: first-principles architecture"},{"id":"r2","label":"Round 2: reliability, stack conflict, two routes, Cloudflare + Tailscale, Workspace OAuth"},{"id":"r3","label":"Round 3: bake-off outcome recorded, Studio and Doctor on the roadmap, naming locked"}]
 </script>
 </main>
 <script>
