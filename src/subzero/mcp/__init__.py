@@ -72,7 +72,7 @@ def register_all(mcp: FastMCP, s: Services) -> None:
         vault_paths=s.vault_paths,
     )
     tools_agents.register(mcp, agents=s.agents, audit=s.audit)
-    tools_cli.register(mcp, audit=s.audit, settings=s.settings)
+    tools_cli.register(mcp, agents=s.agents, audit=s.audit, settings=s.settings)
     prompts.register(mcp, inventory=s.status)
 
 

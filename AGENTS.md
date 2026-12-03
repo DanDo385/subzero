@@ -177,15 +177,19 @@ returned only to the caller. The CLI side (`client.py`, `cli_agents.py`, `prompt
 runs on each machine: hooks must never fail the harness, and the board serves only 127.0.0.1 and
 never sends the device token to the page.
 
-**CLI host** (`cli_host/`): `run_cli_on_mbp` runs one explicit command on this Mac and returns
-the result in the same chat. The connector's MCP server is the Mac, so the tool calls
-`cli_host/runner.py` in-process. Each job is a fresh detached tmux session on the socket named
+**CLI host** (`cli_host/`, `mcp/tools_cli.py`): `run_cli_on_mbp` runs one explicit command on
+this Mac and returns the result in the same chat. When the MCP server process is itself on the
+Mac, it calls `cli_host/runner.py` in-process: a fresh detached tmux session on the socket named
 by `SUBZERO_CLI_RUNNER_SOCKET` (default `subzero-cli`), never the user's default tmux server,
-Herdr, or Firstmate. The command runs as the server user's account, without sudo, with a clean
-environment, and only inside `SUBZERO_EXEC_ROOTS`. `cli:run` is an exec scope: `"*"` does not
-grant it. Output is data: returned to the caller, not sent to Jev or the embedder, and not
-stored on the audit row. A process that is not the Mac runner refuses to start a shell.
-`cli_job_on_mbp` reads a job that was still running when the first call returned.
+Herdr, or Firstmate. When the answering server is anywhere else, the tool instead queues a
+`kind='command'` dispatch job for `SUBZERO_CLI_MACHINE` (default `mbp`); that machine's agent
+runner claims only jobs naming its own machine, re-validates the directory against its own
+`SUBZERO_EXEC_ROOTS`, executes, and posts the result, which `cli_job_on_mbp` reads. Either way
+the command runs as the user's account, without sudo, with a clean environment, and only inside
+`SUBZERO_EXEC_ROOTS`. `cli:run` is an exec scope: `"*"` does not grant it, and Google sign-in
+cannot mint it. `cli_status_on_mbp` (a read tool) reports the mode, the grant and whether the
+runner was seen recently. Output is data: returned to the caller, not sent to Jev or the
+embedder, and not stored on the audit row.
 
 **Embeddings are optional.** `SUBZERO_EMBEDDING_PROVIDER=none` is the default; retrieval falls back to
 full-text search alone, so nothing may assume a vector is present. When a provider is set,

@@ -494,6 +494,7 @@ class AgentService:
         timeout_s: int | None = 120,
         target: str | None = None,
         created_by: str = "me",
+        machine: str | None = None,
     ) -> dict[str, Any]:
         """Queue one command for the runner on the user's machine.
 
@@ -516,6 +517,45 @@ class AgentService:
             keep_open=False,
             target=target,
             created_by=created_by,
+            machine=machine,
+        )
+
+    async def queue_cli_command(
+        self,
+        command: str,
+        *,
+        cwd_label: str | None = None,
+        timeout_s: int | None = 120,
+        created_by: str = "chat",
+        machine: str | None = None,
+    ) -> dict[str, Any]:
+        """Queue one CLI command for a named machine's runner.
+
+        Unlike :meth:`queue_command`, the directory is stored as the label
+        the caller gave (``~`` for the first exec root, a repo label, or an
+        absolute path). The server does not resolve it: the runner on the
+        machine resolves it against its own roots before running anything.
+        This is what lets a chat connected to a cloud server still reach the
+        Mac, as long as both share this database.
+        """
+        text = (command or "").strip()
+        if not text:
+            raise ValidationError("Say what to run.")
+        if len(text) > MAX_COMMAND_CHARS:
+            raise ValidationError(f"Keep commands under {MAX_COMMAND_CHARS:,} characters.")
+        return await self._queue_exec(
+            kind="command",
+            goal=text,
+            command=text,
+            first_command=None,
+            worktree=cwd_label or "~",
+            space=None,
+            timeout_s=self._checked_timeout(timeout_s),
+            keep_open=False,
+            target=None,
+            created_by=created_by,
+            machine=_clean(machine, 60) or _clean(self._settings.cli_machine, 60) or "mbp",
+            resolve_server_cwd=False,
         )
 
     async def queue_session(
@@ -566,6 +606,8 @@ class AgentService:
         keep_open: bool,
         target: str | None,
         created_by: str,
+        machine: str | None = None,
+        resolve_server_cwd: bool = True,
     ) -> dict[str, Any]:
         """Store an executable job.
 
@@ -573,7 +615,13 @@ class AgentService:
         any free runner can take the job.
         """
         space_label = validate_space(space)
-        cwd = resolve_cwd(worktree, self._settings.exec_roots) if worktree else None
+        cwd: str | None
+        if worktree and resolve_server_cwd:
+            cwd = resolve_cwd(worktree, self._settings.exec_roots)
+        elif worktree:
+            cwd = _clean(worktree, 500)
+        else:
+            cwd = None
         chosen = (target or "").strip().lower() or None
         if chosen:
             if chosen not in DISPATCH_TARGETS:
@@ -588,8 +636,8 @@ class AgentService:
                 """
                 INSERT INTO dispatch_jobs
                     (goal, target, routed_by, created_by, kind, space, worktree, cwd,
-                     command, first_command, timeout_s, keep_open)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *
+                     command, first_command, timeout_s, keep_open, machine)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *
                 """,
                 goal,
                 chosen,
@@ -603,6 +651,7 @@ class AgentService:
                 first_command,
                 timeout_s,
                 keep_open,
+                _clean(machine, 60),
             )
             await self._event(
                 conn,
@@ -671,6 +720,36 @@ class AgentService:
             await self._event(conn, "job_requeued", session_id, job_id)
         return _row(row)
 
+    async def job(self, job_id: UUID) -> dict[str, Any] | None:
+        """One dispatch job by id, with the machine that claimed it if it has."""
+        row = await self._db.fetchrow(
+            """
+            SELECT j.*, s.machine AS claimed_machine, s.name AS claimed_name
+              FROM dispatch_jobs j
+              LEFT JOIN agent_sessions s ON s.id = j.claimed_by
+             WHERE j.id = $1
+            """,
+            job_id,
+        )
+        return _row(row) if row else None
+
+    async def machine_status(self, machine: str) -> dict[str, Any]:
+        """Whether a runner for this machine has been seen recently."""
+        row = await self._db.fetchrow(
+            """
+            SELECT machine, name, last_seen_at,
+                   last_seen_at > now() - interval '2 minutes' AS online
+              FROM agent_sessions
+             WHERE machine = $1 AND ended_at IS NULL
+             ORDER BY last_seen_at DESC
+             LIMIT 1
+            """,
+            machine,
+        )
+        if row is None:
+            return {"machine": machine, "online": False, "last_seen_at": None, "name": None}
+        return _row(row)
+
     async def claim(
         self, session_id: UUID, *, targets: list[str], goal_id: UUID | None = None
     ) -> dict[str, Any] | None:
@@ -678,11 +757,16 @@ class AgentService:
         names = sorted({t.lower() for t in targets} | {"crew"})
         async with self._db.transaction() as conn:
             holder = await conn.fetchrow(
-                "SELECT job_id FROM agent_sessions WHERE id = $1 FOR UPDATE", session_id
+                "SELECT job_id, machine FROM agent_sessions WHERE id = $1 FOR UPDATE", session_id
             )
             if holder is None:
                 raise NotFoundError("No such agent session.")
             await self._fail_abandoned(conn)
+            # A claim poll is also the runner's heartbeat: it proves the
+            # machine is awake even when there is nothing to claim.
+            await conn.execute(
+                "UPDATE agent_sessions SET last_seen_at = now() WHERE id = $1", session_id
+            )
             if holder["job_id"] is not None:
                 raise ValidationError(
                     f"This session already holds job {str(holder['job_id'])[:8]}; "
@@ -693,10 +777,12 @@ class AgentService:
                     """
                     SELECT * FROM dispatch_jobs
                      WHERE status = 'queued' AND target = ANY($1::text[])
+                       AND (machine IS NULL OR machine = $2)
                      ORDER BY (target = 'crew'), created_at
                      LIMIT 1 FOR UPDATE SKIP LOCKED
                     """,
                     names,
+                    holder["machine"],
                 )
             else:
                 job = await conn.fetchrow(
@@ -704,10 +790,12 @@ class AgentService:
                     SELECT * FROM dispatch_jobs
                      WHERE id = $1 AND status = 'queued' AND kind = 'goal'
                        AND target = ANY($2::text[])
+                       AND (machine IS NULL OR machine = $3)
                      FOR UPDATE SKIP LOCKED
                     """,
                     goal_id,
                     names,
+                    holder["machine"],
                 )
             if job is None:
                 return None

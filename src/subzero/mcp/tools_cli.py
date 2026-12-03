@@ -1,6 +1,16 @@
 """Run one explicit command on this Mac and return the result in the same chat.
 
-The tool is the whole request surface. It does not add an HTTP route.
+Two execution shapes share one tool surface:
+
+* **Local.** The MCP server process is itself on the Mac. It starts a tmux
+  session on a private socket and returns the result in this call.
+* **Queued.** The MCP server is anywhere else (a cloud deployment, or the
+  Mac's public edge while the runner is a separate process). The command is
+  stored as a dispatch job for the configured machine, whose runner claims it
+  outbound, re-validates the directory on that machine, runs it, and posts
+  the result back. This call waits briefly, then returns the job id so
+  ``cli_job_on_mbp`` can read the finished result in a later turn.
+
 ``cli:run`` is granted by name only, the same way ``agents:exec`` is.
 Stdout and stderr are data: they are returned to the caller and are not
 written to the audit row, the classifier or the embedder.
@@ -9,23 +19,70 @@ written to the audit row, the classifier or the embedder.
 from __future__ import annotations
 
 import asyncio
-from typing import Annotated
+import time
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastmcp import FastMCP
 from fastmcp.server.auth import require_scopes
 from pydantic import Field
 
+from subzero.agents.service import AgentService
 from subzero.audit.service import AuditService
 from subzero.auth import scopes
 from subzero.auth.principal import current_principal
 from subzero.cli_host.runner import runner_for, runs_on_this_host
 from subzero.config import Settings
-from subzero.errors import ValidationError
+from subzero.errors import NotFoundError, ValidationError
 from subzero.mcp.result import ToolResult, object_output_schema, text_and_structured
 
+_TERMINAL = ("done", "failed", "cancelled")
 
-def register(mcp: FastMCP, *, audit: AuditService, settings: Settings) -> None:
+
+def _queued_payload(job: dict[str, Any], *, machine: str) -> dict[str, object]:
+    """A dispatch job in the same shape the local runner returns."""
+    raw_status = str(job.get("status") or "queued")
+    status = "running" if raw_status in ("queued", "claimed") else raw_status
+    if status == "cancelled":
+        status = "failed"
+    return {
+        "job_id": str(job.get("id")),
+        "host": job.get("claimed_machine") or job.get("machine") or machine,
+        "cwd": job.get("cwd") or "~",
+        "command": job.get("command") or job.get("goal") or "",
+        "exit_code": job.get("exit_code"),
+        "status": status,
+        "stdout": job.get("output") or "",
+        "stderr": "",
+        "result": job.get("result"),
+        "stdout_truncated": bool(job.get("output_truncated")),
+        "stderr_truncated": False,
+        "retained": False,
+        "session": None,
+        "socket": None,
+        "mode": "queued",
+        "machine": job.get("machine") or machine,
+    }
+
+
+async def _wait_for_job(agents: AgentService, job_id: UUID, wait_s: float) -> dict[str, Any] | None:
+    deadline = time.monotonic() + max(0.0, wait_s)
+    while True:
+        job = await agents.job(job_id)
+        if job is None or str(job.get("status")) in _TERMINAL:
+            return job
+        if time.monotonic() >= deadline:
+            return job
+        await asyncio.sleep(0.25)
+
+
+def register(
+    mcp: FastMCP,
+    *,
+    agents: AgentService | None,
+    audit: AuditService,
+    settings: Settings,
+) -> None:
     @mcp.tool(
         name="run_cli_on_mbp",
         tags={"cli", "write"},
@@ -88,40 +145,73 @@ def register(mcp: FastMCP, *, audit: AuditService, settings: Settings) -> None:
         Call only when the user asked for a specific command on this Mac and
         wants the result in this chat. Do not use dispatch or agent_run for
         that: those queue work for a coding harness and do not return the
-        command's output here. Each call is a new tmux session on the runner's
-        own socket, not an existing terminal.
+        command's output here. If this server is not on the Mac, the command
+        is queued for the Mac's runner and this call waits briefly for it;
+        when the result says the job is still running, call cli_job_on_mbp
+        with that job id rather than running the command again.
         """
         principal = current_principal()
         if principal.is_anonymous:
             raise ValidationError("run_cli_on_mbp requires an authenticated caller.")
-        if not runs_on_this_host(settings):
-            raise ValidationError(
-                "This process is not the Mac CLI runner, so no shell was started. "
-                "A server that is not on the Mac does not run commands; no outbound "
-                "worker is registered on this process."
+        if runs_on_this_host(settings):
+            result = await asyncio.to_thread(
+                runner_for(settings).run,
+                command,
+                cwd=cwd,
+                timeout_s=timeout_s,
+                retain=retain,
             )
-        result = await asyncio.to_thread(
-            runner_for(settings).run,
+            await audit.record(
+                tool="run_cli_on_mbp",
+                action="run",
+                object_type="cli_job",
+                object_id=UUID(str(result["job_id"])),
+                metadata={
+                    "host": result["host"],
+                    "cwd": result["cwd"],
+                    "status": result["status"],
+                    "exit_code": result["exit_code"],
+                    "timeout_s": timeout_s,
+                    "retain": retain,
+                    "mode": "local",
+                },
+            )
+            return text_and_structured(_line(result), result)
+
+        if agents is None:
+            raise ValidationError(
+                "This process is not the Mac CLI runner, and no job queue is "
+                "wired, so no shell was started."
+            )
+        if retain:
+            raise ValidationError(
+                "retain is only available when the MCP server itself is on the Mac; "
+                "a queued job's session belongs to the machine's runner."
+            )
+        job = await agents.queue_cli_command(
             command,
-            cwd=cwd,
+            cwd_label=cwd,
             timeout_s=timeout_s,
-            retain=retain,
+            created_by=principal.provider or "chat",
+            machine=settings.cli_machine,
         )
+        job_id = UUID(str(job["id"]))
         await audit.record(
             tool="run_cli_on_mbp",
-            action="run",
-            object_type="cli_job",
-            object_id=UUID(str(result["job_id"])),
+            action="create",
+            object_type="dispatch_job",
+            object_id=job_id,
             metadata={
-                "host": result["host"],
-                "cwd": result["cwd"],
-                "status": result["status"],
-                "exit_code": result["exit_code"],
+                "machine": settings.cli_machine,
                 "timeout_s": timeout_s,
-                "retain": retain,
+                "mode": "queued",
             },
         )
-        return text_and_structured(_line(result), result)
+        finished = await _wait_for_job(
+            agents, job_id, min(settings.cli_queue_wait_s, float(timeout_s))
+        )
+        payload = _queued_payload(finished or job, machine=settings.cli_machine)
+        return text_and_structured(_line(payload), payload)
 
     @mcp.tool(
         name="cli_job_on_mbp",
@@ -149,12 +239,82 @@ def register(mcp: FastMCP, *, audit: AuditService, settings: Settings) -> None:
         principal = current_principal()
         if principal.is_anonymous:
             raise ValidationError("cli_job_on_mbp requires an authenticated caller.")
-        if not runs_on_this_host(settings):
-            raise ValidationError(
-                "This process is not the Mac CLI runner, so it has no local job to read."
+        try:
+            parsed = UUID(job_id)
+        except ValueError as exc:
+            raise ValidationError("job id must be the id run_cli_on_mbp returned.") from exc
+
+        if agents is not None:
+            job = await agents.job(parsed)
+            if job is not None:
+                if str(job.get("kind") or "goal") != "command":
+                    raise ValidationError("That job is not a CLI command job.")
+                payload = _queued_payload(job, machine=settings.cli_machine)
+                return text_and_structured(_line(payload), payload)
+
+        if runs_on_this_host(settings):
+            result = await asyncio.to_thread(runner_for(settings).status, job_id)
+            return text_and_structured(_line(result), result)
+
+        raise NotFoundError("No queued or local CLI job with that id.")
+
+    @mcp.tool(
+        name="cli_status_on_mbp",
+        tags={"cli", "read"},
+        auth=require_scopes(scopes.CONTEXT_READ),
+        annotations={
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        output_schema=object_output_schema(),
+    )
+    async def cli_status_on_mbp() -> ToolResult:
+        """Whether CLI commands can reach this Mac, and why not if they cannot.
+
+        Read-only and visible without the exec grant, so a chat can diagnose
+        a missing tool instead of guessing: it says whether this client holds
+        ``cli:run``, whether this server runs commands itself or queues them
+        for the Mac's runner, and whether that runner has been seen recently.
+        """
+        principal = current_principal()
+        if principal.is_anonymous:
+            raise ValidationError("cli_status_on_mbp requires an authenticated caller.")
+        machine = settings.cli_machine
+        local = runs_on_this_host(settings)
+        node = (
+            await agents.machine_status(machine)
+            if agents is not None
+            else {"online": False, "last_seen_at": None, "name": None}
+        )
+        granted = principal.has(scopes.CLI_RUN)
+        payload: dict[str, object] = {
+            "machine": machine,
+            "mode": "local" if local else "queued",
+            "cli_granted": granted,
+            "runner_online": bool(node.get("online")) if not local else True,
+            "runner_name": node.get("name"),
+            "runner_last_seen_at": node.get("last_seen_at"),
+        }
+        if not granted:
+            line = (
+                f'CLI is not granted to this client. Add "cli:run" to this '
+                f"client's entry in SUBZERO_CLIENT_SCOPE_POLICY (by client id or "
+                f"app name), restart the server, and reconnect. Machine {machine}."
             )
-        result = await asyncio.to_thread(runner_for(settings).status, job_id)
-        return text_and_structured(_line(result), result)
+        elif local:
+            line = f"This server runs CLI commands itself on {machine}."
+        elif payload["runner_online"]:
+            line = f"CLI commands queue to {machine}; its runner was seen recently."
+        else:
+            line = (
+                f"CLI commands queue to {machine}, but no runner for it has been "
+                f"seen recently. Start one on that machine with: subzero agent run "
+                f"--as crew --loop"
+            )
+        payload["note"] = line
+        return text_and_structured(line, payload)
 
 
 def _line(result: dict[str, object]) -> str:

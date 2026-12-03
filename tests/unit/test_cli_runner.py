@@ -183,7 +183,7 @@ async def test_unauthorized_mcp_request_is_rejected() -> None:
             }
         )
     )
-    tools_cli.register(mcp, audit=None, settings=Settings())  # type: ignore[arg-type]
+    tools_cli.register(mcp, agents=None, audit=None, settings=Settings())  # type: ignore[arg-type]
 
     async with Client(mcp) as client:
         with pytest.raises(ToolError):

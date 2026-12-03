@@ -310,6 +310,12 @@ class Settings(BaseSettings):
     cli_runner_output_chars: int = 16 * 1024
     #: Empty uses ``$XDG_STATE_HOME/subzero/cli-runner``.
     cli_runner_state_dir: str = ""
+    #: Machine whose runner claims queued CLI jobs when this process is not
+    #: the Mac host. Matches agent_sessions.machine from the paired client.
+    cli_machine: str = "mbp"
+    #: How long a queued ``run_cli_on_mbp`` waits for the machine's runner
+    #: before returning the job id for ``cli_job_on_mbp``.
+    cli_queue_wait_s: float = 20.0
 
     # ------------------------------------------------------------ retrieval
     default_token_budget: int = 2500

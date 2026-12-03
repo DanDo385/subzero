@@ -167,6 +167,51 @@ async def test_the_service_refuses_bad_inputs_before_any_schema(services, code_r
     assert await services.db.fetchval("SELECT count(*) FROM dispatch_jobs") == 0
 
 
+async def test_cli_job_for_a_machine_is_only_claimed_by_that_machine(services, code_root) -> None:
+    job = await services.agents.queue_cli_command("whoami", timeout_s=30, machine="mbp")
+    assert job["machine"] == "mbp"
+    assert job["cwd"] == "~"
+    assert job["kind"] == "command"
+
+    ubuntu = await services.agents.start(
+        harness="runner", external_id="ubuntu-cli", machine="ubuntu"
+    )
+    mbp = await services.agents.start(harness="runner", external_id="mbp-cli", machine="mbp")
+    assert await services.agents.claim(UUID(ubuntu["id"]), targets=["crew"]) is None
+    claimed = await services.agents.claim(UUID(mbp["id"]), targets=["crew"])
+    assert claimed is not None and claimed["id"] == job["id"]
+
+
+async def test_run_cli_on_mbp_queues_and_returns_the_result_when_not_the_host(
+    mcp_client, services, code_root
+) -> None:
+    services.settings.cli_runner = "off"
+    services.settings.cli_queue_wait_s = 0.2
+    services.settings.cli_machine = "mbp"
+
+    queued = await mcp_client.call_tool("run_cli_on_mbp", {"command": "whoami"})
+    payload = queued.data
+    assert payload["mode"] == "queued"
+    assert payload["status"] == "running"
+    job_id = payload["job_id"]
+
+    row = await services.db.fetchrow("SELECT * FROM dispatch_jobs WHERE id = $1", UUID(job_id))
+    assert row["machine"] == "mbp"
+    assert row["command"] == "whoami"
+
+    status = await mcp_client.call_tool("cli_status_on_mbp", {})
+    assert status.data["mode"] == "queued"
+    assert status.data["cli_granted"] is True
+
+    await services.agents.finish(
+        UUID(job_id), status="done", result="exit 0", exit_code=0, output="openclaw\n"
+    )
+    done = await mcp_client.call_tool("cli_job_on_mbp", {"job_id": job_id})
+    assert done.data["status"] == "done"
+    assert done.data["exit_code"] == 0
+    assert "openclaw" in done.data["stdout"]
+
+
 # ------------------------------------------------------------- dispatch
 
 

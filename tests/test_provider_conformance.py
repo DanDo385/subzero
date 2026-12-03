@@ -91,7 +91,7 @@ def _server() -> FastMCP:
         vault_paths=stub,
     )
     tools_agents.register(mcp, agents=stub, audit=stub)
-    tools_cli.register(mcp, audit=stub, settings=stub)
+    tools_cli.register(mcp, agents=stub, audit=stub, settings=stub)
     return mcp
 
 

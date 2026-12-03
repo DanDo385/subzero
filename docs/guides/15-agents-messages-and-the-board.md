@@ -227,18 +227,30 @@ A worker on the always-on machine can pass a claimed job into a herdr pane with
 
 ## 9. Run one command on this Mac and see the result in the chat
 
-`run_cli_on_mbp` is separate from the dispatch runner above. It does not use Herdr, Firstmate,
-or a coding harness, and it does not open a new public URL. The server on this Mac starts a
-fresh detached tmux session on its own socket (`tmux -L subzero-cli`), runs the command as
-your user, and returns the exit code plus the output in the same chat.
+`run_cli_on_mbp` does not use Herdr, Firstmate, or a coding harness, and it does not open a new
+public URL. There are two ways the command can run:
+
+- **The MCP server is on this Mac.** It starts a fresh detached tmux session on its own socket
+  (`tmux -L subzero-cli`), runs the command as your user, and returns the exit code plus the output
+  in the same chat.
+- **The MCP server is anywhere else** (a cloud deployment, for example). The command is queued as
+  a job for the machine named by `SUBZERO_CLI_MACHINE` (default `mbp`). That machine's runner
+  (`subzero agent run --as crew --loop`, paired with `--agents`) claims only jobs for its own
+  machine name, re-validates the directory against its own `SUBZERO_EXEC_ROOTS`, runs the command,
+  and posts the result back. The chat waits briefly, then returns a job id; ask for that job and
+  the app calls `cli_job_on_mbp`. This is the path a ChatGPT, Claude, Gemini or Grok browser or
+  mobile session should use: the provider's cloud never has to reach the Mac directly.
 
 The tool is hidden until the client is granted `cli:run` by name. `"*"` does not include it.
-Add `"cli:run"` to that client's entry in `SUBZERO_CLIENT_SCOPE_POLICY`, restart the server,
-and reconnect the app.
+Add `"cli:run"` to that client's entry in `SUBZERO_CLIENT_SCOPE_POLICY` (by client id, or by app:
+`chatgpt`, `claude`, `gemini`, `grok`), restart the server, and reconnect the app. Google sign-in
+only proves who you are; it cannot grant this scope. Ask any connected app to call
+`cli_status_on_mbp` to see which mode you are in, whether this client holds `cli:run`, and whether
+the Mac's runner has been seen recently.
 
 Say which command and which folder. A short command returns immediately. A long one returns a
-job id; ask for that job and the app calls `cli_job_on_mbp`. The session is removed when the
-result is recorded. Ask to keep the session if you want to reattach:
+job id; ask for that job and the app calls `cli_job_on_mbp`. With the local path, ask to keep the
+session if you want to reattach:
 
 ```bash
 tmux -L subzero-cli attach -t job-<id>
@@ -258,7 +270,8 @@ The command is not run with sudo, and it only starts inside a directory from `SU
 | `Unknown target 'x'` | `>x` isn't an agent subzero knows. | Use one of `claude codex grok gemini pi me crew`. |
 | The board says `can't reach subzero` | The server is down or the Mac is asleep. | Wake the Mac or start the server; the board reconnects on its own. |
 | `Port 7777 is busy` | Another board (or app) is using it. | `subzero board --port 7778`. |
-| No `run_cli_on_mbp` tool | The chat client was not granted `cli:run`. | Add `"cli:run"` by name in `SUBZERO_CLIENT_SCOPE_POLICY`, restart, reconnect the app. `"*"` does not grant it. |
+| No `run_cli_on_mbp` tool | The chat client was not granted `cli:run`. | Add `"cli:run"` by name in `SUBZERO_CLIENT_SCOPE_POLICY`, restart, reconnect the app. `"*"` does not grant it. `cli_status_on_mbp` is visible without the grant and says this in words. |
 | `The CLI runner will not run sudo` | The command started with sudo. | Run it as your user, or run sudo yourself in a terminal. |
 | `resolves outside every configured exec root` | The folder is not under `SUBZERO_EXEC_ROOTS`. | Name a directory inside those roots. |
-| `This process is not the Mac CLI runner` | The server that answered is not the Mac process. | Use the Mac connector (`https://<your-mac>/mcp`). This build does not register an outbound worker. |
+| The job stays `running` and no result arrives | No runner for that machine has claimed it. | On the Mac: pair with `subzero pair-device --agents`, then keep `subzero agent run --as crew --loop` running. `cli_status_on_mbp` shows when a runner was last seen. |
+| `This process is not the Mac CLI runner` | An older server build answered. | Update and restart the server; current builds queue the job for the Mac's runner instead of refusing. |

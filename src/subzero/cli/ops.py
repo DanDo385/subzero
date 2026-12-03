@@ -11,6 +11,7 @@ import click
 
 from subzero import smoke as smoke_test
 from subzero import usage as usage_report
+from subzero.auth.scopes import CLI_RUN, expand
 from subzero.cli.app import _configure_cli_logging, main
 from subzero.config import get_settings, legacy_env_names
 from subzero.db.migrate import apply_migrations, migration_status
@@ -293,6 +294,26 @@ def check() -> None:
             + ("" if services.embeddings.enabled else " (text search only)"),
             fg="green" if services.embeddings.enabled else "yellow",
         )
+        cli_grants = [
+            name
+            for name, granted in settings.client_scope_policy.items()
+            if CLI_RUN in expand(granted)
+        ]
+        if settings.auth_mode == "static" and not settings.client_scope_policy:
+            cli_grants = ["static tokens (all scopes)"]
+        if cli_grants:
+            click.secho(
+                f"  cli: run_cli_on_mbp granted to {', '.join(cli_grants)}; "
+                f"queued jobs target machine {settings.cli_machine!r}",
+                fg="green",
+            )
+        else:
+            click.secho(
+                '  cli: no SUBZERO_CLIENT_SCOPE_POLICY entry grants "cli:run", so '
+                "run_cli_on_mbp is hidden from OAuth chat clients. Name it for each "
+                "app (chatgpt, claude, gemini, grok) that may run commands.",
+                fg="yellow",
+            )
         click.echo(f"\n  MCP endpoint: {settings.resource_url}")
         click.echo(f"  Auth mode:    {settings.auth_mode}")
         await services.aclose()

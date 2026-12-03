@@ -82,6 +82,14 @@ def resolve_cwd(worktree: str, roots: Sequence[str | Path]) -> str:
     # what it points at, and containment is decided on resolved paths only.
     resolved_roots = [root.resolve() for root in expanded]
 
+    if text in ("~", "~/"):
+        # The first configured root itself: a queued CLI job with no named
+        # directory runs there, and the runner resolves it against its own
+        # roots rather than trusting a server-side absolute path.
+        if not resolved_roots[0].is_dir():
+            raise ValidationError("the first configured exec root does not exist.")
+        return str(resolved_roots[0])
+
     if PurePosixPath(text).is_absolute():
         candidates = [Path(text)]
     else:

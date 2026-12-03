@@ -17,13 +17,15 @@ When the user wants the result in this chat, call `run_cli_on_mbp` with:
   configured exec root. The server refuses a path that does not exist.
 - `timeout_s`: only when the command needs longer than the 30 second default.
   The cap is 600. If the result says `running`, call `cli_job_on_mbp` with
-  the job id until it is `done` or `timed_out`.
-- `retain`: true only when the user asked to reattach to the session.
+  the job id until it is `done`, `failed` or `timed_out`.
+- `retain`: true only when the user asked to reattach to the session, and only
+  when the server itself is on the Mac.
 
 Report `exit_code`, `host`, `cwd`, and the stdout and stderr. A non-zero exit
 is a failure even when the output looks fine. `timed_out` means the command
-was stopped. Do not use `agent_run` or `dispatch` for this: those queue a
-coding harness and do not return the command's output here.
+was stopped. Do not use `agent_run` or `dispatch` for this: those queue work
+for a coding harness. `run_cli_on_mbp` itself queues for the Mac's runner when
+the answering server is not on the Mac, and still returns the output here.
 
 ## 2. If the call is refused
 
@@ -31,6 +33,9 @@ coding harness and do not return the command's output here.
 the read-only default and the `"*"` policy shorthand both exclude it. If the
 tool is missing or refuses:
 
+- call `cli_status_on_mbp` (it needs no exec grant) and report what it says:
+  the mode, whether this client holds `cli:run`, and whether the Mac's runner
+  was seen recently;
 - say plainly that this client cannot run commands on the Mac;
 - do not fall back to pretending you ran it;
 - `agent_run` is a different path (it queues for a harness runner) and is

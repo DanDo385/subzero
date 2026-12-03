@@ -630,6 +630,7 @@ def plan(marker: str) -> list[Step]:
         ),
         # ------------------------------------------------------------ agents
         Step("agents_status", READ, _object("sessions", "jobs")),
+        Step("cli_status_on_mbp", READ, _object("machine", "mode", "cli_granted")),
         Step(
             "dispatch",
             EXEC,
