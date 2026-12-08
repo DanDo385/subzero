@@ -16,6 +16,11 @@ const SYNC_MINUTES = 2;
 const HISTORY_PROVIDERS = new Set(['claude', 'chatgpt']);
 // How many of the server's most recently updated conversations a sync asks for.
 const SYNC_RECENT = 200;
+// A full backfill needs every id the server already has, not just the newest
+// few hundred: an id it cannot name looks unconfirmed, so the walk refetches the
+// conversation and resends it. That was most of the traffic during an import,
+// inserting nothing. Must stay at or below the server's own sync-state ceiling.
+const BACKFILL_RECENT = 20000;
 
 function ensureAlarms() {
   // Delivery retries (the queue applies its own per-item backoff).
@@ -56,8 +61,11 @@ async function startInTab(provider, tab, action) {
     // browser has delivered.
     try {
       // A sync stops at the first conversation already up to date, always
-      // among the newest: it needs only the most recent few hundred.
-      const options = action === 'sync' ? { recent: SYNC_RECENT } : {};
+      // among the newest: it needs only the most recent few hundred. A
+      // backfill walks everything, so it asks for everything.
+      const options = action === 'sync'
+        ? { recent: SYNC_RECENT }
+        : { recent: BACKFILL_RECENT };
       known = (await getSyncState(provider, options)).conversations || {};
     } catch (err) {
       if (action === 'sync') throw err;

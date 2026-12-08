@@ -363,3 +363,37 @@ async def test_sync_state_reports_what_the_server_has(http_client, device_token)
         "/api/v1/ingest/sync-state?provider=claude&recent=x", headers=headers
     )
     assert bad.status_code == 400
+
+
+async def test_sync_state_returns_everything_a_backfill_asks_for(services, http_client, device_token):
+    """A full backfill must be able to name every conversation the server has.
+
+    The ceiling used to be 2000, so on a provider with more history than that the
+    extension could not confirm the older conversations, refetched them and
+    resent them, inserting nothing. Asking for more than the old ceiling must
+    return more than the old ceiling.
+    """
+    wanted = 2500
+    await services.db.execute(
+        """
+        INSERT INTO conversations (
+            provider, provider_conversation_id, title, imported, provider_updated_at
+        )
+        SELECT 'claude',
+               'bulk-' || n,
+               'Bulk ' || n,
+               true,
+               timestamptz '2026-01-01 00:00:00+00' + (n || ' seconds')::interval
+        FROM generate_series(1, $1) AS n
+        """,
+        wanted,
+    )
+
+    state = (
+        await http_client.get(
+            f"/api/v1/ingest/sync-state?provider=claude&recent={wanted}",
+            headers={"Authorization": f"Bearer {device_token}"},
+        )
+    ).json()
+
+    assert state["count"] == wanted
