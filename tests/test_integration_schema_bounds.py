@@ -35,6 +35,8 @@ REQUIRED: dict[str, dict[str, Any]] = {
     "review_list": {},
     "agent_run": {"command": "true"},
     "run_cli_on_mbp": {"command": "true"},
+    "task_list": {},
+    "task_add": {"text": "Bounds are honest."},
 }
 
 #: Numeric parameters allowed to have no declared maximum, and why.
