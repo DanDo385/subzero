@@ -38,11 +38,15 @@ Subzero deliberately has no delete tool. Add `--read-only` to only read, or `--e
 runs your agents to also queue jobs and run one `pwd`; nothing is ever emailed (the email tool only
 drafts with `dry_run`).
 
-## The custom instruction (same for every app)
+## The custom instruction (the first three lines are the same for every app)
 
-Copy the three-line [Subzero pre-prompt](../../instructions/shared.md) into each
-connected app's custom-instruction field. The app can load detailed procedures
-on demand through skills, MCP tool descriptions and MCP prompts.
+Copy the [Subzero pre-prompt](../../instructions/shared.md) into each connected
+app's custom-instruction field. Every app gets the same first three lines, then
+a session block that differs: ChatGPT and Claude can keep a chat's transcript
+current as it goes, while Gemini and Grok leave that to the browser extension
+because Gemini asks you to confirm every write. Muse has no Subzero connector and
+needs nothing pasted. The app can load detailed procedures on demand through
+skills, MCP tool descriptions and MCP prompts.
 
 For Codex setup and shared context, see
 [the CLI-to-browser handoff](../../instructions/browser-custom-instructions.md).

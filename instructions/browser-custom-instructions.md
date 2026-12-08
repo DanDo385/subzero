@@ -1,6 +1,7 @@
 # Browser and mobile custom instructions
 
-Copy the three-line [Subzero pre-prompt](shared.md) into each connected app.
+Copy the [Subzero pre-prompt](shared.md) into each connected app, with the
+session block for that app.
 For a surface without the connector, use the writing and teaching steps.
 
 ## Connect Codex and hand context to a browser chat

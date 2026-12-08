@@ -161,3 +161,30 @@ async def test_close_is_idempotent_and_validates(services) -> None:
     assert await services.sessions.close_session(session_id, reason="done") is True
     assert await services.sessions.close_session(session_id) is True
     assert await services.sessions.close_session(uuid.uuid4()) is False
+
+
+async def test_a_checkpoint_without_any_id_says_it_minted_a_placeholder(services) -> None:
+    """The caller has to be told, or the same chat fragments into a new record
+    every day and the model never learns to pass session_open's id."""
+    result = await services.sessions.checkpoint(
+        provider="claude",
+        principal=Principal(subject="tester", provider="claude"),
+        summary="Settled the launch date.",
+        decisions=[],
+    )
+    assert any("placeholder" in note for note in result.notes)
+    assert any("session_open" in note for note in result.notes)
+
+
+async def test_a_checkpoint_with_a_session_id_says_nothing_about_placeholders(services) -> None:
+    session_id, _ = await services.sessions.open_session(
+        provider="claude", client_session_id="cp-notes", title="Live work"
+    )
+    result = await services.sessions.checkpoint(
+        provider="claude",
+        principal=Principal(subject="tester", provider="claude"),
+        session_id=session_id,
+        summary="Settled the launch date.",
+        decisions=[],
+    )
+    assert not any("placeholder" in note for note in result.notes)
