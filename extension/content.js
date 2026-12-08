@@ -237,6 +237,19 @@
         .catch((err) => sendResponse({ ok: false, error: err.message }));
       return true;
     }
+    if (request.action === 'listHistory') {
+      // The service worker walks a DOM-only provider's history by navigating a
+      // tab of its own, so it needs the list here and the capture per page.
+      const mod = providerModule();
+      if (!mod.listHistory) {
+        sendResponse({ ok: false, error: `${provider} cannot list its history.` });
+        return false;
+      }
+      mod.listHistory()
+        .then((items) => sendResponse({ ok: true, provider, items }))
+        .catch((err) => sendResponse({ ok: false, error: err.message }));
+      return true;
+    }
     if (request.action === 'stopImport') {
       if (running) running.stop = true;
       sendResponse({ ok: true, provider, stopping: Boolean(running) });

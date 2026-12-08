@@ -84,13 +84,64 @@ async function extractCurrentConversation() {
 
 /** Muse has no history API the page can call; only the open chat is captured. */
 async function listConversations() {
-  return [];
+  return (await listHistory()).map(({ id, title }) => ({
+    id, title, created_at: null, updated_at: null,
+  }));
+}
+
+const SWITCHER_TRIGGER = '[data-testid="hatch-chat-switcher-trigger"]';
+const THREAD_LINK = 'a[href*="/thread/"]';
+
+/**
+ * Every chat the switcher can reach, as { id, url, title }.
+ *
+ * Muse exposes no API the page can call, so the list is read from the DOM. The
+ * main chat is always reachable at the site root and is included even when the
+ * switcher is missing or refuses to open, because it is the one chat that is
+ * never absent. Opening the switcher is a change to the page, so it is only
+ * done when no thread link is already rendered.
+ */
+async function listHistory() {
+  const origin = window.location.origin;
+  const convs = [{
+    id: MAIN_CHAT_ID,
+    url: `${origin}/`,
+    title: 'Muse main chat',
+  }];
+  const seen = new Set([MAIN_CHAT_ID]);
+
+  const collect = () => {
+    for (const item of document.querySelectorAll(THREAD_LINK)) {
+      const href = item.getAttribute('href') || '';
+      const match = href.match(/^\/thread\/([0-9a-f-]{20,})/i);
+      if (!match) continue;
+      const id = match[1];
+      if (seen.has(id)) continue;
+      seen.add(id);
+      convs.push({
+        id,
+        url: new URL(href, origin).href,
+        title: item.textContent?.trim() || '',
+      });
+    }
+  };
+
+  collect();
+  if (convs.length === 1) {
+    const trigger = document.querySelector(SWITCHER_TRIGGER);
+    if (trigger?.click) {
+      trigger.click();
+      await new Promise((r) => setTimeout(r, 600));
+      collect();
+    }
+  }
+  return convs;
 }
 
 // Registered for the content script: MV3 content scripts are classic scripts
 // and cannot import ES modules, so providers attach to a shared global.
 (globalThis.__subzeroProviders ||= {}).muse = {
-  extractCurrentConversation, listConversations, isConversationPage,
+  extractCurrentConversation, listConversations, listHistory, isConversationPage,
 };
 
 })();

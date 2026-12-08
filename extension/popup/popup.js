@@ -1,6 +1,7 @@
 // Subzero — popup: pairing, delivery status per provider, imports.
 
 import { isPaired, pairDevice, normalizeServerUrl, originPattern, forgetPairing } from '../lib/api.js';
+import { WALK_PROVIDERS } from '../lib/walk.js';
 
 const providers = ['claude', 'chatgpt', 'gemini', 'grok', 'muse'];
 const providerNames = {
@@ -177,9 +178,9 @@ async function renderMain() {
     btn.dataset.provider = provider;
     btn.textContent = 'Import';
     const active = isRunning(progress[`backfill:${provider}`]);
-    btn.title = provider === 'claude' || provider === 'chatgpt'
-      ? 'Import your whole history from this site'
-      : 'Save the conversation open in this site\'s tab (history import is not available)';
+    btn.title = WALK_PROVIDERS.has(provider)
+      ? 'Walk your whole history from this site in a background tab'
+      : 'Import your whole history from this site';
     btn.onclick = () => startImport(provider, btn);
     if (active) {
       btn.textContent = 'Stop';
@@ -223,6 +224,16 @@ async function renderMain() {
   $('pauseBtn').className = isPaused ? 'pause-btn paused' : 'pause-btn';
   $('pauseBtn').onclick = async () => {
     await chrome.runtime.sendMessage({ action: 'setPaused', paused: !isPaused });
+  };
+
+  const { historyWalk = false } = await chrome.storage.local.get('historyWalk');
+  $('historyWalkToggle').checked = Boolean(historyWalk);
+  $('historyWalkToggle').onchange = async (event) => {
+    const enabled = event.target.checked;
+    await chrome.runtime.sendMessage({ action: 'setHistoryWalk', enabled });
+    showNotice(enabled
+      ? 'Gemini, Grok and Muse history will be walked every 6 hours.'
+      : 'Automatic history walking is off.');
   };
 
   $('captureBtn').onclick = async () => {
@@ -287,7 +298,9 @@ function waitForLoad(tabId) {
 async function startImport(provider, btn, { openTab = false } = {}) {
   btn.disabled = true;
   try {
-    if (!(await findTab(provider))) {
+    // The page-only providers are walked in a tab the extension opens itself,
+    // so they never need one to be open first.
+    if (!WALK_PROVIDERS.has(provider) && !(await findTab(provider))) {
       if (!openTab) {
         showNotice(`Open ${providerNames[provider]} in a tab, sign in, then click Import.`, 'error');
         return;
@@ -298,11 +311,17 @@ async function startImport(provider, btn, { openTab = false } = {}) {
     showNotice(`${providerNames[provider]}: listing conversations...`);
     const result = await chrome.runtime.sendMessage({ action: 'backfill', provider });
     if (!result?.ok) {
-      showNotice(`${providerNames[provider]}: ${result?.error || 'import failed'}`, 'error');
+      showNotice(`${providerNames[provider]}: ${result?.error || result?.lastError || 'import failed'}`, 'error');
     } else if (result.scope === 'current') {
       showNotice(`${providerNames[provider]}: saved the open conversation (history import is not available for this site).`, 'success');
     } else if (result.running) {
       showNotice(`${providerNames[provider]}: an import is already running.`);
+    } else if (WALK_PROVIDERS.has(provider)) {
+      showNotice(
+        `${providerNames[provider]}: walking your history in a background tab, skipping what the database already has. `
+        + 'Press Stop to end it.',
+        'success',
+      );
     } else {
       showNotice(
         `${providerNames[provider]}: importing newest first, skipping what the database already has. `
