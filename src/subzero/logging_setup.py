@@ -42,11 +42,20 @@ def _is_secret(key: str) -> bool:
 class ContextFilter(logging.Filter):
     """Attach the ambient request context and redact anything secret-looking."""
 
+    #: Ambient context, applied only where the record does not already carry the
+    #: field. A call site that names the provider or principal it is logging about
+    #: knows more than the request context does, and used to lose that value here.
+    _CONTEXT = (
+        ("request_id", request_id_var),
+        ("principal", principal_var),
+        ("provider", provider_var),
+        ("tool", tool_var),
+    )
+
     def filter(self, record: logging.LogRecord) -> bool:
-        record.request_id = request_id_var.get()
-        record.principal = principal_var.get()
-        record.provider = provider_var.get()
-        record.tool = tool_var.get()
+        for name, var in self._CONTEXT:
+            if name not in record.__dict__:
+                setattr(record, name, var.get())
         for key in list(record.__dict__):
             if _is_secret(key):
                 record.__dict__[key] = "[redacted]"
