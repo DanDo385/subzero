@@ -9,15 +9,37 @@ the fields the server needs to confirm it.
 
 ## Status
 
+Branch `session-autoload`, six commits. `ruff check src tests`, `ruff format
+--check`, `mypy src`, `pytest` (797 passed) and `cd extension && npm test`
+(45 passed) are all clean.
+
 | # | Workstream | State |
 | --- | --- | --- |
 | 1 | Verify Gemini and Grok DOM capture still works | **blocked, needs a person** |
-| 2 | WS-E observability: stop the log clobbering `provider` | done |
-| 3 | WS-F stop the wasted re-sends | done |
-| 4 | WS-C honest `updated_at`, presence-based skipping | done |
-| 5 | WS-B automatic history for Gemini, Grok and Muse | done, gated on #1 |
-| 6 | WS-A per-app instructions, Muse connector correction | done |
-| 7 | WS-D Muse main-chat identity, WS-G tests and docs | done |
+| 2 | WS-E observability: stop the log clobbering `provider` | done, `7b9334b` |
+| 3 | WS-F stop the wasted re-sends | done, `5d41af5` |
+| 4 | WS-C honest `updated_at`, presence-based skipping | done, in `f1e494d` |
+| 5 | WS-B automatic history for Gemini, Grok and Muse | done, `f1e494d`, gated on #1 |
+| 6 | WS-A per-app instructions, Muse connector correction | done, `593c34e` |
+| 7 | WS-D Muse main-chat identity, WS-G tests and docs | done, `ef92839` |
+
+Also fixed, unrelated to this work: `test_integration_schema_bounds` was failing
+on `main` because commit `64d265c` added the task tools without a minimal call
+in `REQUIRED`. Fixed in `fc41d60`.
+
+## What was deliberately not done
+
+**No `provider_updated_at` backfill.** The original plan proposed a migration
+writing it from the newest message timestamp. That would put a false value in a
+column meaning "the provider's own last update", because extension captures
+whose messages carry no timestamp store ingest time instead. The waste is fixed
+without it: raising the `sync_state` ceiling lets a full backfill see everything
+the server already has, so nothing is resent. No production data was written.
+
+**The automatic walk is off by default.** It reads the page, so if a provider
+has redesigned its site it would open tabs and save nothing. It is switched on
+in the popup. The manual **Import** button now walks all three providers, which
+is the part that works regardless of #1.
 
 ## What is blocked and why
 

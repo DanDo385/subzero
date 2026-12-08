@@ -365,7 +365,9 @@ async def test_sync_state_reports_what_the_server_has(http_client, device_token)
     assert bad.status_code == 400
 
 
-async def test_sync_state_returns_everything_a_backfill_asks_for(services, http_client, device_token):
+async def test_sync_state_returns_everything_a_backfill_asks_for(
+    services, http_client, device_token
+):
     """A full backfill must be able to name every conversation the server has.
 
     The ceiling used to be 2000, so on a provider with more history than that the

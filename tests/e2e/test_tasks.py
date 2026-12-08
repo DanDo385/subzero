@@ -10,9 +10,7 @@ async def test_task_lifecycle(mcp_client) -> None:
     assert task["status"] == "open"
     assert task["project"] is None
 
-    done = await mcp_client.call_tool(
-        "task_update", {"task_id": task["id"], "status": "done"}
-    )
+    done = await mcp_client.call_tool("task_update", {"task_id": task["id"], "status": "done"})
     assert done.data["task"]["status"] == "done"
 
     open_tasks = await mcp_client.call_tool("task_list", {"status": "open"})
@@ -22,9 +20,7 @@ async def test_task_lifecycle(mcp_client) -> None:
 
 
 async def test_task_on_a_project_is_filtered_by_project(mcp_client) -> None:
-    created = await mcp_client.call_tool(
-        "project_create", {"name": "Task tools"}
-    )
+    created = await mcp_client.call_tool("project_create", {"name": "Task tools"})
     slug = created.data.slug
     await mcp_client.call_tool(
         "task_add", {"text": "Wire the board", "project": slug, "priority": 3}
@@ -35,8 +31,6 @@ async def test_task_on_a_project_is_filtered_by_project(mcp_client) -> None:
 
 
 async def test_unknown_status_is_refused(mcp_client) -> None:
-    result = await mcp_client.call_tool(
-        "task_list", {"status": "someday"}, raise_on_error=False
-    )
+    result = await mcp_client.call_tool("task_list", {"status": "someday"}, raise_on_error=False)
     assert result.is_error
     assert "status must be one of" in result.content[0].text

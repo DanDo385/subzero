@@ -97,7 +97,5 @@ async def test_worker_cycle_lands_in_session_history(
 async def test_worker_checkpoint_refuses_without_the_key(
     http_client: httpx.AsyncClient,
 ) -> None:
-    response = await http_client.post(
-        "/worker/checkpoint", json={"title": "x", "summary": "y"}
-    )
+    response = await http_client.post("/worker/checkpoint", json={"title": "x", "summary": "y"})
     assert response.status_code == 401
