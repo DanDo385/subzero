@@ -53,6 +53,7 @@ from typing import Any
 
 from subzero import client
 from subzero.agents.exec_paths import resolve_cwd
+from subzero.client import ClientError
 from subzero.errors import ValidationError
 
 #: Seconds a command gets when the job does not say (the server's default too).
@@ -355,7 +356,18 @@ class Runner:
             raise RunnerSetupError("No agent session to claim with; pass session_id.")
         try:
             while True:
-                job = self._claim()
+                try:
+                    job = self._claim()
+                except ClientError as exc:
+                    # Offline, asleep, or a 502 from the tunnel: the normal
+                    # state for a laptop. Keep looping so jobs are claimed
+                    # when the server is reachable again; nothing is lost
+                    # because the queue is server-side.
+                    self._echo(f"{exc}; will retry")
+                    if not loop:
+                        return 1
+                    self._sleep(max(interval, 5.0))
+                    continue
                 if job is None:
                     if not loop:
                         self._echo(f"Nothing queued for {', '.join(self.targets)}.")

@@ -295,6 +295,45 @@ def test_command_without_cwd_is_refused(tmp_path: Path) -> None:
     assert "no cwd" in payload["result"]
 
 
+def test_server_error_keeps_the_loop_alive_and_retries(tmp_path: Path) -> None:
+    """A 502 or offline server is the laptop's normal state: the loop waits
+    and retries instead of dying, because the queue is server-side."""
+    from subzero.client import ClientError
+
+    calls = {"claim": 0}
+
+    class FlakyApi(FakeApi):
+        failures = 2
+
+        def __call__(self, method: str, path: str, **kwargs: Any) -> Any:
+            if path == "/api/v1/dispatch/claim":
+                calls["claim"] += 1
+                if self.failures:
+                    self.failures -= 1
+                    raise ClientError("Could not reach https://mbp.example: HTTP 502")
+                if calls["claim"] > 3:  # job, then empty, then stop the loop
+                    raise KeyboardInterrupt
+            return super().__call__(method, path, **kwargs)
+
+    api = FlakyApi(command_job(str(tmp_path)))
+    executor = FakeExecutor(ToolRun(0, '{"exit_code": 0}', ""))
+    r, _, _, said = make_runner(tmp_path, executor, api, sleep=lambda s: None)
+    assert r.run(loop=True, interval=0.1) == 0
+    assert sum("will retry" in line for line in said) == 2
+    assert len(api.finishes) == 1  # the job ran once the server answered again
+
+
+def test_server_error_in_once_mode_returns_nonzero(tmp_path: Path) -> None:
+    from subzero.client import ClientError
+
+    class DeadApi(FakeApi):
+        def __call__(self, method: str, path: str, **kwargs: Any) -> Any:
+            raise ClientError("Could not reach https://mbp.example: connection refused")
+
+    r, _, _, _ = make_runner(tmp_path, FakeExecutor(), DeadApi(), sleep=lambda s: None)
+    assert r.run() == 1
+
+
 def test_local_exec_roots_parses_env_and_defaults() -> None:
     assert runner.local_exec_roots({}) == ["~/Code", "~/Code/worktrees"]
     assert runner.local_exec_roots({"SUBZERO_EXEC_ROOTS": "~/a, ~/b"}) == ["~/a", "~/b"]
