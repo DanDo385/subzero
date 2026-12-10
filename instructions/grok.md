@@ -17,7 +17,9 @@ Connectors and the custom MCP option are on Grok's paid tiers.
 ## 2. Persistent instructions
 
 In Grok's **Settings → Customize**, paste the three-line
-[Subzero pre-prompt](shared.md).
+[Subzero pre-prompt](shared.md), then the **Gemini and Grok** session block
+below it. That block leaves out `session_update`: the browser extension records
+Grok's transcript instead.
 
 ## 3. Skills
 

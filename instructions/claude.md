@@ -19,7 +19,8 @@ configured by hand.
 
 Your initials in the bottom left → **Settings → Instructions for Claude** (older
 UIs call it Profile → "What personal preferences should Claude consider").
-Paste the three-line [Subzero pre-prompt](shared.md).
+Paste the three-line [Subzero pre-prompt](shared.md), then the **ChatGPT and
+Claude** session block below it.
 
 ## 3. Skills
 

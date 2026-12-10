@@ -5,8 +5,8 @@ The extension is the piece that lives in your browser. It does three jobs:
 1. **Live capture** — while you chat in Claude, ChatGPT, Gemini, Grok or Muse, it saves the
    conversation into Subzero as you go, so nothing is lost when you close the tab.
 2. **Import** — Claude and ChatGPT import your whole history through the same internal
-   interface their own web pages use. Gemini, Grok and Muse can only save the conversation that
-   is open on screen (see Step 4).
+   interface their own web pages use. Gemini, Grok and Muse have no such interface, so the
+   extension walks their history page by page in a background tab of its own (see Step 4).
 3. **Session bridge**: it shows messages a CLI harness publishes to a bridge session in a
    side panel. A memory checkpoint and a published bridge message are separate actions.
 
@@ -93,18 +93,20 @@ with a **Retry** button: nothing is thrown away.
 Import brings in the conversations from before the extension was installed. After that,
 the extension keeps your database current by itself.
 
-1. In the popup, click **Open All Tabs**. One background tab opens per provider. Sign in to any
-   you are not signed in to.
-2. Click **Import All**, or **Import** on a single provider's row to do just that one.
-3. The row counts up while it works: *Import running: 120 checked, 95 saved, 25 already up to
-   date*. **Keep that provider's tab open until it says *Import at 14:05*.**
-4. To stop an import, press **Stop** on that row (the Import button turns into Stop while
+1. Click **Import All**, or **Import** on a single provider's row to do just that one. Claude and
+   ChatGPT need their tab open; Gemini, Grok and Muse do not, because the extension opens a
+   background tab of its own to walk them.
+2. The row counts up while it works: *Import running: 120 checked, 95 saved, 25 already up to
+   date*. For Claude and ChatGPT, **keep that provider's tab open until it says *Import at 14:05*.**
+3. To stop an import, press **Stop** on that row (the Import button turns into Stop while
    one runs). It finishes the conversation it is on, then stops. Nothing saved is lost, and
    pressing **Import** later carries on where the database left off.
 
 How it decides what to fetch: before starting, the extension asks your server which
-conversations it already has and when each was last updated. It walks your history newest
-first and fetches only what is new or changed, so a second import is quick.
+conversations it already has. Claude and ChatGPT are walked newest first and stop at the first
+one already up to date. Gemini, Grok and Muse are read page by page, so the extension opens each
+conversation the server does not have, saves it, and moves to the next. Either way a second
+import is quick, because everything the server already holds is skipped.
 
 **Staying in sync:** every two minutes, each open Claude or ChatGPT tab checks for
 conversations that changed since the server last saw them, newest first, and stops at the
@@ -112,6 +114,13 @@ first one that is already up to date. When nothing changed, that is a single sma
 The row then shows *Sync at 14:07: 3 checked, 1 saved, 2 already up to date*. Keep one
 Claude and one ChatGPT tab open (pinned tabs are handy) and new chats reach your database
 within a few minutes.
+
+**Walking Gemini, Grok and Muse automatically:** tick *Walk Gemini, Grok and Muse history
+automatically* in the popup and the extension walks all three every six hours, in a background
+tab it opens and closes itself. It is off until you tick it, because these three are read from
+the page itself: if one of them redesigns its site, the walk would open tabs and save nothing
+until the extension is updated. Leave it off and their history is still imported whenever you
+press **Import**.
 
 Notes:
 
@@ -124,11 +133,11 @@ Notes:
   `highly_sensitive` is never sent to an outside service (embeddings, Jev).
 - If the server has `SUBZERO_AUTO_CLASSIFY_SECONDS` set, it also files new conversations under
   a project and decides which deserve a summary, a few at a time in the background.
-- **Claude and ChatGPT** import and sync every conversation in your account.
-- **Gemini, Grok and Muse** have no history import. **Import** (and **Save Now**) save only the
-  conversation open on screen, and an open tab is re-saved every two minutes if it changed.
-  These three are read from the page itself, so a redesign of their site can break them until
-  the extension is updated.
+- **Claude and ChatGPT** import and sync every conversation in your account, over the app's own
+  API.
+- **Gemini, Grok and Muse** are read from the page itself, so a redesign of their site can break
+  them until the extension is updated. An open tab is still re-saved every two minutes if it
+  changed, whether or not the automatic walk is on.
 
 **If you'd rather stop everything at once:** press **Pause** in the popup (stops automatic
 saving and sending), or close or reload the provider tab (ends an import running in it).
@@ -177,10 +186,12 @@ the same text your coding sessions read when they start.
 | *… does not know that code* | The code was made with different settings from the server's, or it expired. Run the command from Step 2 again and check its **Database** line. |
 | *Subzero needs permission to talk to …* | You chose *Deny* in the permission prompt. Press **Pair** again and choose **Allow**. |
 | *… did not accept this browser's token. Pair it again.* | The server does not know this browser (it was revoked, or the server now uses a different database). Pair again; waiting conversations are kept and sent afterward. |
-| *Open claude in a tab and sign in first* (or another provider) | Import needs a signed-in tab for that app. Click **Open All Tabs**, sign in, then retry. |
+| *Open claude in a tab and sign in first* (or another provider) | Import needs a signed-in tab for that app. Click **Open All Tabs**, sign in, then retry. Gemini, Grok and Muse do not need one: their walk opens its own tab. |
 | *Subzero cannot reach the … tab* | Refresh that tab. If it persists, open the extension's **Details** and check *Site access* allows that site. |
 | *No conversation ID found* | Open a saved conversation (one with its own address) and try again. |
 | *No messages found* on Gemini, Grok or Muse | The page layout changed and the extension no longer recognises it. Please open an issue. |
+| *could not list this history* on Gemini, Grok or Muse | The sidebar or chat switcher could not be read, so the walk had nothing to walk. Their page layout changed. Please open an issue. |
+| *Could not read what the server already has* | The walk asks the server which conversations it holds before saving anything, and would otherwise resend your whole history. Check the server is reachable, then press **Import** again. |
 | *Import stopped (tab closed?)* | The provider tab was closed or slept. Reopen it and press **Import**; what the database has is skipped. |
 | *N could not be sent (…)* | The server refused those conversations; the reason is in brackets. Fix it, then press **Retry**. |
 | *zsh: command not found: subzero* | Use the full command from Step 2, run inside the project folder. |

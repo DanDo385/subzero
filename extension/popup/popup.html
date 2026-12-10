@@ -42,6 +42,8 @@
     .code-input { font-size: 14px; text-transform: uppercase; letter-spacing: 2px; font-family: monospace; }
     .pair-error { color: #d32f2f; font-size: 11px; margin-top: 6px; overflow-wrap: anywhere; }
     .section-header { font-size: 11px; font-weight: 600; color: #888; margin: 10px 0 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .walk-toggle { display: flex; align-items: flex-start; gap: 6px; margin-top: 10px; font-size: 11px; color: #555; }
+    .walk-toggle input { margin: 1px 0 0; }
   </style>
 </head>
 <body>
@@ -70,6 +72,10 @@
       <button id="openAllBtn" class="open-all-btn">Open All Tabs</button>
       <button id="backfillAllBtn" class="backfill-all-btn">Import All</button>
     </div>
+    <label class="walk-toggle">
+      <input id="historyWalkToggle" type="checkbox">
+      <span>Walk Gemini, Grok and Muse history automatically (every 6 hours)</span>
+    </label>
     <div id="notice" class="notice hidden"></div>
   </div>
 

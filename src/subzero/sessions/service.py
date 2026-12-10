@@ -175,6 +175,7 @@ class SessionService(ConversationStore):
             routed_project_id = explicit.id if explicit else None
             if routed_project_id is None and routing.project_slug:
                 routed_project_id = await self._projects.resolve(routing.project_slug, conn=conn)
+            minted_placeholder = provider_conversation_id is None
             conversation_id, conv_created = await self.ensure_conversation(
                 provider=provider,
                 provider_conversation_id=provider_conversation_id,
@@ -346,6 +347,16 @@ class SessionService(ConversationStore):
                 "The semantic classifier was unavailable, so routing fell back to "
                 "deterministic rules. The checkpoint itself was saved in full and "
                 "is queued for reclassification."
+            )
+
+        if minted_placeholder:
+            tally.notes.append(
+                "No session_id or provider_conversation_id was given, so this "
+                "checkpoint was filed under a placeholder id derived from the "
+                "provider, title and today's date. A later checkpoint from the "
+                "same chat on another day lands on a different record. Call "
+                "session_open once per chat and pass the session_id it returns "
+                "to keep the whole chat on one record."
             )
 
         return CheckpointResult(

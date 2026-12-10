@@ -1,13 +1,17 @@
-# Subzero browser and mobile pre-prompt
+# Subzero pre-prompt
 
-Paste the same three lines into each connected app. They only tell the app to
-call `context_bootstrap` at the start of every chat: your rules, voice,
-memory pointer and machines come from the server, at the top of that result
-(`subzero/CONTEXT.md`, `SOUL.md`, `AGENTS.md`, `MEMORY.md` and `MACHINES.md`
-from your dotfiles; see
+Paste the pre-prompt for your app below. Every app gets the same first three
+lines; the session block differs, because the apps differ in what they will let
+a model do without asking you first.
+
+Your rules, voice, memory pointer and machines come from the server, at the top
+of the `context_bootstrap` result (`subzero/CONTEXT.md`, `SOUL.md`, `AGENTS.md`,
+`MEMORY.md` and `MACHINES.md` from your dotfiles; see
 [guide 14](../docs/guides/14-run-on-your-mac-over-tailscale.md#share-agent-guidance)).
 So there is one copy of the rules, and editing it in dotfiles changes every
 app. The same text lives in dotfiles as `subzero/PRE-PROMPT.md`.
+
+## Every app with a connector
 
 ```text
 Subzero (connector: subzero) is my shared memory; ignore personal-context-mcp.
@@ -17,6 +21,32 @@ If Subzero is not connected, say so in your first reply instead of guessing my p
 
 For a surface without the connector, paste your dotfiles `subzero/SOUL.md`
 there instead: it is the voice part, and works without Subzero.
+
+## Session block: ChatGPT and Claude
+
+Add this after the three lines. Both apps let a model write without asking every
+time, so they can keep the transcript current as the chat goes.
+
+```text
+Keep this chat in Subzero. On the first prompt call session_open once (make up one UUID as client_session_id) and keep the session_id it returns. Every few turns call session_update with the new messages since the last update, both sides, each with a stable message_id. When something durable is settled, call session_checkpoint passing that session_id. At goodbye call session_close.
+```
+
+## Session block: Gemini and Grok
+
+Add this instead. Gemini asks you to confirm **every** write, so a
+`session_update` every few turns would mean a prompt every few turns. Grok is
+read from the page by the browser extension for the same reason. Their
+transcripts come from the extension; these apps only open, checkpoint and close.
+
+```text
+Keep this chat in Subzero. On the first prompt call session_open once (make up one UUID as client_session_id) and keep the session_id it returns. When something durable is settled, call session_checkpoint passing that session_id. At goodbye call session_close. Do not call session_update: the browser extension records this app's transcript.
+```
+
+## Muse
+
+Muse has no documented Subzero connector, so there is nothing to paste. Its
+sessions reach Subzero through the browser extension alone. See
+[instructions/muse.md](muse.md).
 
 ## Where to paste it
 
@@ -29,7 +59,6 @@ app's Settings for "instruction".
 | Claude | your initials, bottom left → Settings → **Instructions for Claude** (older UIs: Profile → "What personal preferences should Claude consider") | not published | conflicts with organization instructions on Team/Enterprise |
 | Gemini | Settings & help → **Personal Intelligence → Instructions for Gemini** (older UIs: Saved info) | not published | Gems, work/school/supervised accounts |
 | Grok | Settings → **Customize** | not published | free tier (connectors are paid) |
-| Muse | its connector settings, or the start of a chat | not published | - |
 
 Use project-level instructions when the app gives them priority over account settings.
 
@@ -42,9 +71,9 @@ belong where they load on demand:
 - **Skills** (Claude, and ChatGPT where account-level skills are available):
   the directories under [`skills/`](../skills)
 - **MCP tool descriptions**, which the model reads when it considers a tool
-- **MCP prompts**, exposed by this server as `recall_context`,
-  `checkpoint_session`, `capture_artifacts` and `use_subzero`, and the named
-  actions `search`, `save` and `email`
+- **MCP prompts**, exposed by this server as `recall_context`, `checkpoint_session`,
+  `capture_artifacts`, `use_subzero` and `sessions`, and the named actions
+  `search`, `save` and `email`
 - **MCP resources**, at `subzero://guide/<skill-name>`, which serve the full
   text of each skill to clients that have no skills mechanism
 

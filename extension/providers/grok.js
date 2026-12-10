@@ -155,38 +155,57 @@ async function extractCurrentConversation() {
  * List conversations from the sidebar (for backfill).
  */
 async function listConversations() {
+  return (await listHistory()).map(({ id, title }) => ({
+    id, title, created_at: null, updated_at: null,
+  }));
+}
+
+/**
+ * Every conversation the sidebar can reach, as { id, url, title }.
+ *
+ * The sidebar virtualises its list, so only the rendered window is in the DOM.
+ * Scroll it to the end until it stops growing, then read what is there. The url
+ * comes from the link itself rather than being rebuilt from the id, so the walk
+ * does not have to guess Grok's URL shape.
+ */
+async function listHistory() {
   const sidebar = document.querySelector('nav') ||
     document.querySelector('[class*="sidebar"]');
   if (!sidebar) return [];
 
-  // Grok sidebar uses links to individual chats.
-  const items = sidebar.querySelectorAll('a[href*="/c/"], a[href*="/chat/"]');
+  const scroller = sidebar.scrollHeight > sidebar.clientHeight
+    ? sidebar
+    : sidebar.querySelector('[class*="overflow-y-auto"]') || sidebar;
+
+  for (let round = 0; round < 40; round++) {
+    const before = scroller.scrollHeight;
+    scroller.scrollTop = before;
+    await new Promise((r) => setTimeout(r, 400));
+    if (scroller.scrollHeight <= before) break;
+  }
+
   const convs = [];
   const seen = new Set();
-
-  for (const item of items) {
+  for (const item of sidebar.querySelectorAll('a[href*="/c/"], a[href*="/chat/"]')) {
     const href = item.getAttribute('href') || '';
     const match = href.match(/\/(?:c|chat)\/([a-zA-Z0-9_-]+)/);
     if (!match) continue;
     const id = match[1];
     if (seen.has(id)) continue;
     seen.add(id);
-
     convs.push({
       id,
+      url: new URL(href, window.location.origin).href,
       title: item.textContent?.trim() || '',
-      created_at: null,
-      updated_at: null,
     });
   }
-
   return convs;
 }
 
 // Registered for the content script: MV3 content scripts are classic scripts
 // and cannot import ES modules, so providers attach to a shared global.
 (globalThis.__subzeroProviders ||= {}).grok = {
-  extractCurrentConversation, listConversations, isConversationPage,
+  extractCurrentConversation, listConversations, listHistory, isConversationPage,
 };
 
 })();

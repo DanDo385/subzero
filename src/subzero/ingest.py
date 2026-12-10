@@ -45,8 +45,12 @@ TOKEN_TOUCH_SECONDS = 60
 #: Ceiling on sync-state's ?recent=N. Without it a caller that omits the
 #: parameter gets every conversation for the provider on every poll, which is a
 #: full scan of the largest table by a client that only needs the newest few
-#: hundred.
-SYNC_STATE_MAX = 2000
+#: hundred. A full backfill does need the whole set though: anything the server
+#: cannot name looks unconfirmed, so the extension refetches and resends it. The
+#: cap is set above the largest provider's history so a backfill that asks for
+#: everything really does get everything, while the two-minute sync keeps asking
+#: for its own small recent window.
+SYNC_STATE_MAX = 20000
 
 
 async def _validate_device_token(db, token: str) -> dict[str, Any] | None:

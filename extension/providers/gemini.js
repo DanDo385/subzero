@@ -184,38 +184,57 @@ async function extractCurrentConversation() {
  * Gemini sidebar uses a virtual-scroll list; we extract what's visible.
  */
 async function listConversations() {
-  // Open the sidebar if collapsed.
+  return (await listHistory()).map(({ id, title }) => ({
+    id, title, created_at: null, updated_at: null,
+  }));
+}
+
+/**
+ * Every conversation the sidebar can reach, as { id, url, title }.
+ *
+ * The sidebar virtualises its list, so only the rendered window is in the DOM.
+ * Scroll it to the end until it stops growing, then read what is there. The url
+ * comes from the link itself rather than being rebuilt from the id, so the walk
+ * does not have to guess Gemini's URL shape.
+ */
+async function listHistory() {
   const sidebar = document.querySelector('[data-test-id="side-nav"]') ||
     document.querySelector('nav');
   if (!sidebar) return [];
 
-  const items = sidebar.querySelectorAll('a[href*="/app/"]');
+  const scroller = sidebar.scrollHeight > sidebar.clientHeight
+    ? sidebar
+    : sidebar.querySelector('[class*="overflow-y-auto"]') || sidebar;
+
+  for (let round = 0; round < 40; round++) {
+    const before = scroller.scrollHeight;
+    scroller.scrollTop = before;
+    await new Promise((r) => setTimeout(r, 400));
+    if (scroller.scrollHeight <= before) break;
+  }
+
   const convs = [];
   const seen = new Set();
-
-  for (const item of items) {
+  for (const item of sidebar.querySelectorAll('a[href*="/app/"]')) {
     const href = item.getAttribute('href') || '';
     const cidMatch = href.match(/\/([a-zA-Z0-9_-]+)$/);
     if (!cidMatch) continue;
     const cid = cidMatch[1];
     if (seen.has(cid)) continue;
     seen.add(cid);
-
     convs.push({
       id: cid,
+      url: new URL(href, window.location.origin).href,
       title: item.textContent?.trim() || '',
-      created_at: null,
-      updated_at: null,
     });
   }
-
   return convs;
 }
 
 // Registered for the content script: MV3 content scripts are classic scripts
 // and cannot import ES modules, so providers attach to a shared global.
 (globalThis.__subzeroProviders ||= {}).gemini = {
-  extractCurrentConversation, listConversations, isConversationPage,
+  extractCurrentConversation, listConversations, listHistory, isConversationPage,
 };
 
 })();
